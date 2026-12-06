@@ -933,3 +933,147 @@ patch:
                 $ref: '#/components/schemas/HealthResponse'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: auctionhub_session
+      description: Opaque 256-bit random session cookie. Valid for 7 days; never returned in JSON.
+  headers:
+    SessionCookie:
+      description: Opaque session cookie; Path=/; Max-Age=604800; HttpOnly and Secure attributes should be applied by the deployment.
+      schema:
+        type: string
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/UUID'
+    ImageIdPath:
+      name: imageId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/UUID'
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Required for authenticated mutations.
+      schema:
+        type: string
+    IdempotencyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Required UUID for offer/purchase commands. Scoped to the authenticated account and retained for 7 days. The same key and canonical request replay the stored HTTP status and response body; a different method, route, or canonical body with the same key returns IDEMPOTENCY_CONFLICT. A lost response must be resolved by retrying the identical command with the same key.
+      schema:
+        $ref: '#/components/schemas/UUID'
+    OriginHeader:
+      name: Origin
+      in: header
+      required: true
+      description: Must be an allowed Origin for registration and login.
+      schema:
+        type: string
+        format: uri
+    QParam:
+      name: q
+      in: query
+      required: false
+      schema:
+        type: string
+    CategoryParam:
+      name: category
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/AuctionCategory'
+    AuctionTypeParam:
+      name: type
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/AuctionType'
+    AuctionStateParam:
+      name: state
+      in: query
+      required: false
+      description: Explicit filters may include final states.
+      schema:
+        $ref: '#/components/schemas/AuctionState'
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      description: Page size; defaults to 20.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque base64url cursor bound to the original filters.
+      schema:
+        type: string
+  responses:
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InvalidCursorOrValidation:
+      description: Invalid cursor or request validation error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthenticated:
+      description: Missing or invalid session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    CsrfOrForbidden:
+      description: CSRF validation failed, account blocked, or action forbidden. Blocked accounts cannot authenticate, create or change data, or maintain event connections. Blocking does not invalidate previously accepted offers; a blocked participant may still win. Published auctions of a blocked seller continue unless explicitly cancelled.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found or inaccessible.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InvalidState:
+      description: Operation is not valid in the current state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PayloadTooLarge:
+      description: Uploaded payload exceeds the allowed size.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnsupportedMediaType:
+      description: Unsupported request media type.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceUnavailable:
+      description: Service is not ready.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
