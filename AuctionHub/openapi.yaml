@@ -1077,3 +1077,687 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+schemas:
+    UUID:
+      type: string
+      format: uuid
+    Timestamp:
+      type: string
+      format: date-time
+    UserRole:
+      type: string
+      description: Account role. Guest is unauthenticated; seller and bidder are contextual roles of a Member. Internal Scheduler and Delivery worker processes are not account roles.
+      enum: [MEMBER, ADMIN]
+    User:
+      type: object
+      required: [id, email, displayName, role]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, displayName, password]
+      properties:
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        password:
+          type: string
+          format: password
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    AuthResponse:
+      type: object
+      required: [user, csrfToken, serverTime]
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        csrfToken:
+          type: string
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    Session:
+      type: object
+      required: [id, deviceLabel, createdAt, expiresAt, isCurrent]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        deviceLabel:
+          type: string
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        expiresAt:
+          $ref: '#/components/schemas/Timestamp'
+        isCurrent:
+          type: boolean
+    SessionList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Session'
+    AuctionCategory:
+      type: string
+      description: Category enum values are implementation-defined by the specification; COLLECTIBLES is an example.
+      example: COLLECTIBLES
+    AuctionType:
+      type: string
+      description: ASCENDING uses public increasing bids with a fixed minimum increment. DESCENDING decreases the public price on a fixed schedule; the first accepted purchase wins. SEALED allows one immutable hidden offer per member; the highest offer wins at the deadline.
+      enum: [ASCENDING, DESCENDING, SEALED]
+    AuctionState:
+      type: string
+      description: Lifecycle state. DRAFT -> SCHEDULED -> ACTIVE -> ENDED; SCHEDULED and ACTIVE may instead transition to CANCELLED. ENDED and CANCELLED are final. Draft deletion removes the draft and is not a state. An ENDED auction has exactly one SOLD or UNSOLD result; a CANCELLED auction has no result. The Scheduler starts and ends auctions; settlement atomically determines the result.
+      enum: [DRAFT, SCHEDULED, ACTIVE, ENDED, CANCELLED]
+    AscendingPricing:
+      type: object
+      additionalProperties: false
+      required: [startingPriceCents, incrementCents]
+      properties:
+        startingPriceCents:
+          type: integer
+          minimum: 0
+        incrementCents:
+          type: integer
+          minimum: 1
+    DescendingPricing:
+      type: object
+      additionalProperties: false
+      required: [startingPriceCents, floorPriceCents, decrementCents, stepSeconds]
+      properties:
+        startingPriceCents:
+          type: integer
+          minimum: 0
+        floorPriceCents:
+          type: integer
+          minimum: 0
+        decrementCents:
+          type: integer
+          minimum: 1
+        stepSeconds:
+          type: integer
+          minimum: 1
+    SealedPricing:
+      type: object
+      additionalProperties: false
+      required: [minimumOfferCents]
+      properties:
+        minimumOfferCents:
+          type: integer
+          minimum: 0
+    AuctionPricing:
+      description: "Pricing object corresponding to the auction type: AscendingPricing for ASCENDING, DescendingPricing for DESCENDING, and SealedPricing for SEALED."
+      oneOf:
+        - $ref: '#/components/schemas/AscendingPricing'
+        - $ref: '#/components/schemas/DescendingPricing'
+        - $ref: '#/components/schemas/SealedPricing'
+    CreateAuctionRequest:
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        title:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionCategory'
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/AuctionType'
+        startAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        endAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        pricing:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionPricing'
+            - type: 'null'
+    UpdateAuctionRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionCategory'
+            - type: 'null'
+        startAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        endAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        pricing:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionPricing'
+            - type: 'null'
+    SellerSummary:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        displayName:
+          type: string
+    Image:
+      type: object
+      required: [id, url, position]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        url:
+          type: string
+          format: uri
+        position:
+          type: integer
+          minimum: 0
+    AuctionResult:
+      type: object
+      required: [outcome, settledAt]
+      properties:
+        outcome:
+          type: string
+          enum: [SOLD, UNSOLD]
+        winningAmountCents:
+          type: [integer, 'null']
+          minimum: 0
+        settledAt:
+          $ref: '#/components/schemas/Timestamp'
+AuctionDetail:
+      type: object
+      required: [id, seller, title, category, type, state, revision, startAt, endAt, createdAt, pricing, currentPriceCents, minimumBidCents, nextPriceChangeAt, images, isWatching, cancellationReason, result, serverTime]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        seller:
+          $ref: '#/components/schemas/SellerSummary'
+        title:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionCategory'
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/AuctionType'
+        state:
+          $ref: '#/components/schemas/AuctionState'
+        revision:
+          type: integer
+          description: Monotonically increasing auction version for committed auction mutations.
+        startAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        endAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        pricing:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionPricing'
+            - type: 'null'
+        currentPriceCents:
+          type: [integer, 'null']
+        minimumBidCents:
+          type: [integer, 'null']
+        nextPriceChangeAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        isWatching:
+          type: boolean
+        cancellationReason:
+          type: [string, 'null']
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionResult'
+            - type: 'null'
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PublicAuctionDetail:
+      type: object
+      description: Public projection; excludes description, pricing, cancellationReason and result.
+      required: [id, seller, title, category, type, state, revision, startAt, endAt, createdAt, currentPriceCents, minimumBidCents, nextPriceChangeAt, images, isWatching, serverTime]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        seller:
+          $ref: '#/components/schemas/SellerSummary'
+        title:
+          type: [string, 'null']
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionCategory'
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/AuctionType'
+        state:
+          $ref: '#/components/schemas/AuctionState'
+        revision:
+          type: integer
+          description: Monotonically increasing auction version for committed auction mutations.
+        startAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        endAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        currentPriceCents:
+          type: [integer, 'null']
+        minimumBidCents:
+          type: [integer, 'null']
+        nextPriceChangeAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/Image'
+        isWatching:
+          type: boolean
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PaginatedResponse:
+      type: object
+      required: [nextCursor, serverTime]
+      properties:
+        nextCursor:
+          type: [string, 'null']
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PublicAuctionList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PublicAuctionDetail'
+    PersonalAuctionList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuctionDetail'
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 10
+          maxLength: 500
+    CreateOfferRequest:
+      type: object
+      additionalProperties: false
+      required: [amountCents]
+      properties:
+        amountCents:
+          type: integer
+          minimum: 0
+    Offer:
+      type: object
+      description: An accepted offer has been validated and committed to the database. Sealed offers are hidden and immutable; each member may submit only one per sealed auction. Administrators cannot alter accepted offers.
+      required: [id, auctionId, kind, amountCents, sequence, acceptedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        auctionId:
+          $ref: '#/components/schemas/UUID'
+        kind:
+          type: string
+          enum: [BID, SEALED_OFFER]
+        amountCents:
+          type: integer
+          minimum: 0
+        sequence:
+          type: integer
+        acceptedAt:
+          $ref: '#/components/schemas/Timestamp'
+    AcceptedOfferResponse:
+      type: object
+      required: [offer, revision, serverTime]
+      properties:
+        offer:
+          $ref: '#/components/schemas/Offer'
+        revision:
+          type: integer
+          description: Monotonically increasing auction version for committed auction mutations.
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [expectedPriceCents]
+      properties:
+        expectedPriceCents:
+          type: integer
+          minimum: 0
+    PurchaseResponse:
+      allOf:
+        - $ref: '#/components/schemas/AcceptedOfferResponse'
+        - type: object
+          required: [result]
+          properties:
+            result:
+              $ref: '#/components/schemas/AuctionResult'
+    PublicOffer:
+      type: object
+      required: [id, amountCents, sequence, acceptedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        amountCents:
+          type: integer
+          minimum: 0
+        sequence:
+          type: integer
+        acceptedAt:
+          $ref: '#/components/schemas/Timestamp'
+    OfferHistoryList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PublicOffer'
+    MyOfferResponse:
+      type: object
+      required: [offer, serverTime]
+      properties:
+        offer:
+          oneOf:
+            - $ref: '#/components/schemas/Offer'
+            - type: 'null'
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    ResultResponse:
+      type: object
+      required: [result, serverTime]
+      properties:
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/AuctionResult'
+            - type: 'null'
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    ContactResponse:
+      type: object
+      required: [displayName, email, serverTime]
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    Notification:
+      type: object
+      description: Durable personal record stored independently of delivery channels. Members can access only their own notifications.
+      required: [id, type, auctionId, title, body, createdAt, readAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        type:
+          type: string
+        auctionId:
+          oneOf:
+            - $ref: '#/components/schemas/UUID'
+            - type: 'null'
+        title:
+          type: string
+        body:
+          type: string
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        readAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+    NotificationList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Notification'
+    UnreadCountResponse:
+      type: object
+      required: [count, serverTime]
+      properties:
+        count:
+          type: integer
+          minimum: 0
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PushPublicKeyResponse:
+      type: object
+      required: [publicKey, serverTime]
+      properties:
+        publicKey:
+          type: string
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PushKeys:
+      type: object
+      additionalProperties: false
+      required: [p256dh, auth]
+      properties:
+        p256dh:
+          type: string
+          description: Base64url-encoded Web Push public key.
+        auth:
+          type: string
+          description: Base64url-encoded Web Push authentication secret.
+    CreatePushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, keys, deviceLabel]
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://'
+        keys:
+          $ref: '#/components/schemas/PushKeys'
+        deviceLabel:
+          type: string
+    PushSubscriptionCreated:
+      type: object
+      required: [id, deviceLabel, createdAt, serverTime]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        deviceLabel:
+          type: string
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    PushSubscription:
+      description: Push subscription for a browser installation's permission-dependent delivery endpoint. The Delivery worker distributes push notifications through registered subscriptions.
+      allOf:
+        - $ref: '#/components/schemas/PushSubscriptionCreated'
+        - type: object
+          required: [disabledAt]
+          properties:
+            disabledAt:
+              oneOf:
+                - $ref: '#/components/schemas/Timestamp'
+                - type: 'null'
+    PushSubscriptionList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PushSubscription'
+    AdminUser:
+      type: object
+      required: [id, email, displayName, role, blockedAt, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        blockedAt:
+          oneOf:
+            - $ref: '#/components/schemas/Timestamp'
+            - type: 'null'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    AdminUserList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AdminUser'
+    AuditRecord:
+      type: object
+      description: Moderation and domain audit history. Administrator cancellation and account-block actions record their supplied reason.
+      required: [id, actorId, action, reason, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        actorId:
+          $ref: '#/components/schemas/UUID'
+        auctionId:
+          oneOf:
+            - $ref: '#/components/schemas/UUID'
+            - type: 'null'
+        targetUserId:
+          oneOf:
+            - $ref: '#/components/schemas/UUID'
+            - type: 'null'
+        action:
+          type: string
+          enum: [PUBLISHED, OFFER_ACCEPTED, SETTLED, CANCELLED, USER_BLOCKED, USER_UNBLOCKED]
+        reason:
+          type: [string, 'null']
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    AuditList:
+      allOf:
+        - $ref: '#/components/schemas/PaginatedResponse'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditRecord'
+    HealthResponse:
+      type: object
+      required: [status, serverTime]
+      properties:
+        status:
+          type: string
+          example: ok
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
+    ErrorResponse:
+      type: object
+      required: [error, serverTime]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code.
+              enum: [VALIDATION_ERROR, INVALID_CURSOR, MISSING_IDEMPOTENCY_KEY, UNAUTHENTICATED, FORBIDDEN, ACCOUNT_BLOCKED, CSRF_INVALID, NOT_FOUND, PAYLOAD_TOO_LARGE, INVALID_STATE, AUCTION_NOT_ACTIVE, BID_TOO_LOW, PRICE_CHANGED, OFFER_EXISTS, IDEMPOTENCY_CONFLICT, EMAIL_EXISTS, PRICE_LIMIT, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, INTERNAL_ERROR, SERVICE_UNAVAILABLE]
+            message:
+              type: string
+            details:
+              description: Validation field map or domain-specific details, such as minimumBidCents or currentPriceCents.
+              oneOf:
+                - type: object
+                  additionalProperties: true
+                - type: array
+                  items:
+                    type: object
+                    properties:
+                      field:
+                        type: string
+                      message:
+                        type: string
+                - type: 'null'
+            requestId:
+              $ref: '#/components/schemas/UUID'
+        serverTime:
+          $ref: '#/components/schemas/Timestamp'
