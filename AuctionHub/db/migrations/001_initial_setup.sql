@@ -100,7 +100,7 @@ CREATE TABLE auction_results (
     settled_at           timestamptz DEFAULT clock_timestamp()
 );
 
-CREATE TYPE event_kind AS ENUM (); -- ???????
+CREATE TYPE event_kind AS ENUM ('AUCTION_STARTED', 'AUCTION_ENDED', 'AUCTION_CANCELLED', 'STARTING_SOON', 'ENDING_SOON', 'BID_ACCEPTED');
 CREATE TABLE outbox_events (
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     auction_id       uuid        NOT NULL REFERENCES auctions (id),
