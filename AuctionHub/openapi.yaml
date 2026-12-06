@@ -1,0 +1,935 @@
+openapi: 3.1.0
+info:
+  title: AuctionHub API
+  version: 1.0.0
+  description: |
+    OpenAPI description of AuctionHub Technical Specification v1.0.
+    All paths are relative to /api/v1. JSON uses camelCase. IDs are UUID strings
+    and monetary values are integer cents. Successful JSON responses include serverTime.
+
+    Actors and authorization:
+    - Guest: unauthenticated visitor; may browse public auctions and public results,
+      register, and sign in.
+    - Member: may perform guest operations, create and sell items, bid on other
+      sellers' auctions, watch auctions, and access their own notifications/devices.
+    - Administrator: may perform member operations and administer moderation.
+      Administrators cannot bid on their own auctions or alter accepted offers.
+    - Scheduler and Delivery worker are internal processes, not account roles:
+      the Scheduler starts/ends auctions and creates deadline reminders; the Delivery
+      worker distributes persisted events and push notifications.
+
+    A seller and a bidder are contextual roles of a Member, not separate account types.
+    Auction types: ASCENDING uses public increasing bids with a fixed minimum increment;
+    DESCENDING decreases its public price on a fixed schedule and the first accepted
+    purchase wins; SEALED permits one immutable hidden offer per Member, with the
+    highest offer winning at the deadline. Accepted means committed to the database
+    after validation. Settlement is the atomic transition determining the final result.
+    Notifications are durable personal records independent of delivery channels;
+    realtime events are ephemeral signals to refresh authoritative state. A push
+    subscription represents a browser installation's permission-dependent endpoint.
+    Auction revision is a monotonically increasing version for committed auction mutations.
+
+    Auction lifecycle: DRAFT -> SCHEDULED -> ACTIVE -> ENDED, with cancellation
+    permitted from SCHEDULED or ACTIVE. ENDED and CANCELLED are final states.
+    Draft deletion removes the draft; deletion is not a lifecycle state. Every ENDED
+    auction has exactly one SOLD or UNSOLD result. CANCELLED auctions have no result;
+    their accepted offers remain in audit history but cannot win.
+
+    The seller cannot participate in their own auction. Blocking an account prevents
+    authentication, data creation/changes, and event-stream connections, but does not
+    invalidate offers accepted before the block. A blocked participant may still win.
+    Published auctions belonging to a blocked seller continue unless explicitly cancelled.
+
+    Offer and purchase commands require a UUID Idempotency-Key scoped to the account
+    and retained for 7 days. The server stores method, route, canonical body hash, HTTP
+    status, and response body. Same-key/same-request retries replay the stored response;
+    reuse with a different request returns IDEMPOTENCY_CONFLICT. The account/key claim is
+    atomic and occurs before auction locking; parallel duplicates wait for the original
+    transaction and replay its response. Stable business rejections are retained, while
+    authentication failures, rate-limit responses, and rolled-back internal failures are
+    not persisted as successful outcomes. Clients must retry the identical command with
+    the same key after a lost response and must not treat a timeout as a definite rejection
+    or automatically generate a new key.
+
+    Auction locks serialize bids, purchases, settlement, and cancellation. Transactions
+    touching multiple auctions lock them in ascending UUID order. Outbox events are
+    published only after commit; rolled-back transactions never announce successful bids.
+servers:
+  - url: /api/v1
+    description: API v1
+tags:
+  - name: Authentication
+  - name: Sessions
+  - name: Auctions
+  - name: Offers and Results
+  - name: Images
+  - name: Watchlist
+  - name: Notifications
+  - name: Push
+  - name: Events
+  - name: Administration
+  - name: Health
+security:
+  - sessionCookie: []
+paths:
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Register an account
+      description: Guest operation. Requires an allowed Origin and application/json. Sets the auctionhub_session cookie. Blocked accounts cannot authenticate.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created; session cookie is set.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          description: Email already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Log in
+      description: Guest operation. Requires an allowed Origin and application/json. Sets the auctionhub_session cookie. Blocked accounts cannot authenticate.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/OriginHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authentication successful; session cookie is set.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /auth/session:
+    get:
+      tags: [Authentication]
+      summary: Get the current session
+      responses:
+        '200':
+          description: Current authenticated user and CSRF token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    delete:
+      tags: [Authentication]
+      summary: Sign out
+      description: Revokes only the current session. Push subscriptions remain registered.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Session revoked.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+ /sessions:
+    get:
+      tags: [Sessions]
+      summary: List the current user's sessions
+      responses:
+        '200':
+          description: The user's sessions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /sessions/{id}:
+    delete:
+      tags: [Sessions]
+      summary: Revoke a session
+      description: Owner-only. Repeated deletion of an already missing own session returns 204.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Session revoked or already absent.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auctions:
+    get:
+      tags: [Auctions]
+      summary: List public auctions
+      description: Public lists exclude DRAFT auctions. Default state filter includes SCHEDULED and ACTIVE; explicit filters may include final states ENDED and CANCELLED.
+      security:
+        - sessionCookie: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/QParam'
+        - $ref: '#/components/parameters/CategoryParam'
+        - $ref: '#/components/parameters/AuctionTypeParam'
+        - $ref: '#/components/parameters/AuctionStateParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: Public auction page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicAuctionList'
+        '400':
+          $ref: '#/components/responses/InvalidCursorOrValidation'
+    post:
+      tags: [Auctions]
+      summary: Create an auction draft
+      description: Member operation. The creating member is the seller for this auction. Requires only type; other draft fields are optional.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAuctionRequest'
+      responses:
+        '201':
+          description: Draft created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuctionDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+  /me/auctions:
+    get:
+      tags: [Auctions]
+      summary: List the current user's auctions and activity
+      parameters:
+        - name: scope
+          in: query
+          required: true
+          description: Selects the user's relationship to auctions.
+          schema:
+            type: string
+            enum: [selling, participating, watching]
+        - $ref: '#/components/parameters/QParam'
+        - $ref: '#/components/parameters/CategoryParam'
+        - $ref: '#/components/parameters/AuctionTypeParam'
+        - $ref: '#/components/parameters/AuctionStateParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: Personal auction/activity page. Own selling lists may include DRAFT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalAuctionList'
+        '400':
+          $ref: '#/components/responses/InvalidCursorOrValidation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /auctions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdPath'
+    get:
+      tags: [Auctions]
+      summary: Get auction details
+      description: Public or owner projection. Public projection omits description, pricing, cancellationReason and result.
+      security:
+        - sessionCookie: []
+        - {}
+      responses:
+        '200':
+          description: Auction detail projection.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AuctionDetail'
+                  - $ref: '#/components/schemas/PublicAuctionDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+patch:
+      tags: [Auctions]
+      summary: Update an auction draft
+      description: Seller-only. Any subset may be supplied except type, which is immutable. Supplied pricing replaces the complete pricing object; null clears draft fields.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAuctionRequest'
+      responses:
+        '200':
+          description: Updated draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuctionDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+    delete:
+      tags: [Auctions]
+      summary: Delete an auction draft
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Draft deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auctions/{id}/publish:
+    post:
+      tags: [Auctions]
+      summary: Publish an auction draft
+      description: Seller-only. Locks the draft, verifies ownership and completeness, and rechecks the schedule against current database time. On success the state becomes SCHEDULED, revision increments, and the transaction commits. Validation errors identify fields and preserve the draft. A second publish request for the same auction returns INVALID_STATE and does not create a duplicate publication.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Scheduled auction detail; the draft is committed as SCHEDULED with its revision incremented.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuctionDetail'
+        '400':
+          description: Publication validation failed; field details are returned and the draft remains unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+  /auctions/{id}/cancel:
+    post:
+      tags: [Auctions]
+      summary: Cancel an auction
+      description: Seller or administrator. Administrators may cancel scheduled or active auctions. A reason of 10–500 characters is required and recorded. Cancelling a final auction returns INVALID_STATE.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Cancelled auction detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuctionDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+/auctions/{id}/images:
+    post:
+      tags: [Images]
+      summary: Upload an auction image
+      description: Multipart field name is file. JPEG, PNG or WebP only; maximum 5 MiB and 4096 pixels per side. SVG and HTML are rejected.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Image uploaded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Image'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /auctions/{id}/images/{imageId}:
+    delete:
+      tags: [Images]
+      summary: Delete a draft auction image
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/ImageIdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Image deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auctions/{id}/offers:
+    get:
+      tags: [Offers and Results]
+      summary: Get public ascending-auction offer history
+      description: Ascending history only. Bidder identities are never returned.
+      security:
+        - sessionCookie: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: Public offer history page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferHistoryList'
+        '400':
+          $ref: '#/components/responses/InvalidCursorOrValidation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Offers and Results]
+      summary: Submit an offer or bid
+      description: Accepts an ascending-auction bid or a sealed offer. The authenticated member must not be the seller; this also applies to administrators. A sealed auction permits one immutable offer per member. An offer is accepted only when committed to the database after validation. Requires an account-scoped Idempotency-Key UUID retained for 7 days. Same-key/same-request retries replay the stored status and response; a different request using the key returns IDEMPOTENCY_CONFLICT. Stable business rejections are also retained. Auction locks serialize bids, purchases, settlement, and cancellation. Outbox publication occurs only after commit. Accepted offers cannot be altered by administrators.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+        - $ref: '#/components/parameters/IdempotencyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOfferRequest'
+      responses:
+        '201':
+          description: Offer accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptedOfferResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Stable business rejection (for example, auction state, bid amount, duplicate offer, or IDEMPOTENCY_CONFLICT). The status and response body are retained for 7 days and replayed for an identical retry with the same account-scoped key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auctions/{id}/purchase:
+    post:
+      tags: [Offers and Results]
+      summary: Purchase at the current descending-auction price
+      description: The first accepted purchase wins. A member cannot purchase their own auction; this restriction also applies to administrators. Acceptance and settlement are committed atomically. Requires an account-scoped Idempotency-Key UUID retained for 7 days; same-key/same-request retries replay the stored response and different requests using the same key return IDEMPOTENCY_CONFLICT. Stable business rejections are retained. Auction locks serialize purchases against bids, settlement, and cancellation.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+        - $ref: '#/components/parameters/IdempotencyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseRequest'
+      responses:
+        '201':
+          description: Purchase accepted and auction result settled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Stable business rejection, such as PRICE_CHANGED or an unavailable auction. The status and response body are retained for 7 days and replayed for an identical retry with the same account-scoped key; IDEMPOTENCY_CONFLICT is returned if the key is reused for a different request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /auctions/{id}/my-offer:
+    get:
+      tags: [Offers and Results]
+      summary: Get the current user's latest offer
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Latest own offer, or null if none exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOfferResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auctions/{id}/result:
+    get:
+      tags: [Offers and Results]
+      summary: Get the public auction result
+      security:
+        - sessionCookie: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Public result, null until settlement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /auctions/{id}/contact:
+    get:
+      tags: [Offers and Results]
+      summary: Get the transaction counterpart's contact details
+      description: Available only to the seller and winning account after a SOLD result.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Counterpart contact details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+ /auctions/{id}/watch:
+    put:
+      tags: [Watchlist]
+      summary: Add an auction to the watchlist
+      description: Allowed only for SCHEDULED or ACTIVE auctions. Idempotent.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Auction added to watchlist.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/InvalidState'
+    delete:
+      tags: [Watchlist]
+      summary: Remove an auction from the watchlist
+      description: Removal remains allowed after the auction ends. Idempotent.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Auction removed from watchlist.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+  /auctions/{id}/offers/history:
+    get:
+      tags: [Offers and Results]
+      deprecated: true
+      summary: Reserved; use GET /auctions/{id}/offers
+      description: This path is not part of the endpoint catalogue. Use GET /auctions/{id}/offers for public ascending history.
+      responses:
+        '404':
+          description: Not found.
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications
+      parameters:
+        - name: unreadOnly
+          in: query
+          required: false
+          description: If true, return only unread notifications.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: Current user's notification page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '400':
+          $ref: '#/components/responses/InvalidCursorOrValidation'
+  /notifications/{id}/read:
+    put:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Updated notification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Get unread notification count
+      responses:
+        '200':
+          description: Unread count.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /push/public-key:
+    get:
+      tags: [Push]
+      summary: Get the Web Push public key
+      responses:
+        '200':
+          description: Public push key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushPublicKeyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /push/subscriptions:
+    get:
+      tags: [Push]
+      summary: List the current user's push subscriptions
+      responses:
+        '200':
+          description: Push subscription metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushSubscriptionList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      tags: [Push]
+      summary: Register or update a push subscription
+      description: Endpoint must be HTTPS and belong to the configured push-provider hostname allowlist. Re-registering the same endpoint updates keys and re-enables it.
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePushSubscriptionRequest'
+      responses:
+        '201':
+          description: New subscription created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushSubscriptionCreated'
+        '200':
+          description: Existing subscription updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushSubscriptionCreated'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+  /push/subscriptions/{id}:
+    delete:
+      tags: [Push]
+      summary: Remove a push subscription
+      description: Owner-only and idempotent for an already missing own subscription.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204':
+          description: Subscription removed or already absent.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /events:
+    get:
+      tags: [Events]
+      summary: Subscribe to server-sent events
+      description: Authenticated SSE stream. Events are ephemeral signals that instruct clients to refresh authoritative state; they are not durable notification records. Signing out revokes the current stream. Blocking an account prevents maintaining an event connection and closes its existing stream.
+      responses:
+        '200':
+          description: Server-sent event stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Ephemeral realtime event stream; event payloads signal clients to refresh authoritative state.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /admin/users:
+    get:
+      tags: [Administration]
+      summary: List users
+      description: Administrator-only. Admin authorization is checked on every administration request.
+      parameters:
+        - $ref: '#/components/parameters/QParam'
+        - name: blocked
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: User page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+  /admin/users/{id}/block:
+    put:
+      tags: [Administration]
+      summary: Block a user
+      description: Administrator-only. Reason must contain 10–500 characters. Blocking oneself or another administrator is forbidden. Repeating the operation returns current state without duplicate audit records.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Blocked user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Administration]
+      summary: Unblock a user
+      description: Administrator-only. Repeating the operation returns current state without duplicate audit records.
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Unblocked user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /admin/audit:
+    get:
+      tags: [Administration]
+      summary: List audit records
+      description: Administrator-only. Audit data must not expose sealed offer amounts.
+      parameters:
+        - name: auctionId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - name: userId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UUID'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/CursorParam'
+      responses:
+        '200':
+          description: Audit record page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/CsrfOrForbidden'
+        '400':
+          $ref: '#/components/responses/InvalidCursorOrValidation'
+/health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      security: []
+      responses:
+        '200':
+          description: Service is alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      security: []
+      responses:
+        '200':
+          description: Service is ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
