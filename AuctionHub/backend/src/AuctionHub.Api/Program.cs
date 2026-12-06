@@ -6,7 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString =
     builder.Configuration["DATABASE_URL"] ?? throw new Exception("DATABASE_URL is not set");
 
-MigrationRunner.Run(connectionString);
+DbSetup.Migrate(connectionString);
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
 // Add services to the container.
@@ -21,6 +21,7 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
+    DbSetup.Seed(connectionString);
     app.MapOpenApi();
 }
 

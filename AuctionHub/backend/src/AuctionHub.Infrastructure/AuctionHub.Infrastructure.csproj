@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\db\migrations\*.sql" LinkBase="migrations" />
+    <EmbeddedResource Include="..\..\..\db\seed\seed.sql" LinkBase="seed" />
   </ItemGroup>
 
   <PropertyGroup>
