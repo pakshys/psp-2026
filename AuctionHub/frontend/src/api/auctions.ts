@@ -103,7 +103,9 @@ export function formatEurCents(cents: number | null | undefined): string {
 	}).format(cents / 100)
 }
 
-export async function getAuctions(params: AuctionQueryParams = {}): Promise<AuctionPage> {
+export async function getAuctions(
+	params: AuctionQueryParams = {}
+): Promise<AuctionPage> {
 	const search = new URLSearchParams()
 	if (params.q?.trim()) search.set('q', params.q.trim())
 	if (params.category) search.set('category', params.category)

@@ -6,7 +6,11 @@ interface Properties {
 	prefix?: string
 }
 
-export function CountdownBadge({targetAt, serverTime, prefix = 'Ends in'}: Properties) {
+export function CountdownBadge({
+	targetAt,
+	serverTime,
+	prefix = 'Ends in'
+}: Properties) {
 	const offsetRef = useRef<number | null>(null)
 	if (offsetRef.current === null) {
 		const serverMs = Date.parse(serverTime)
@@ -17,10 +21,10 @@ export function CountdownBadge({targetAt, serverTime, prefix = 'Ends in'}: Prope
 
 	useEffect(() => {
 		if (!targetAt) return
-		const intervalId = window.setInterval(() => {
+		const intervalId = globalThis.setInterval(() => {
 			setTick(t => t + 1)
 		}, 1000)
-		return () => window.clearInterval(intervalId)
+		return () => globalThis.clearInterval(intervalId)
 	}, [targetAt])
 
 	if (!targetAt) return null
@@ -31,7 +35,11 @@ export function CountdownBadge({targetAt, serverTime, prefix = 'Ends in'}: Prope
 	const remainingMs = targetMs - (Date.now() + offsetRef.current)
 
 	if (remainingMs <= 0) {
-		return <span className='text-xs font-medium text-gray-500'>Boundary reached</span>
+		return (
+			<span className='font-medium text-gray-500 text-xs'>
+				Boundary reached
+			</span>
+		)
 	}
 
 	const totalSeconds = Math.floor(remainingMs / 1000)
@@ -45,7 +53,7 @@ export function CountdownBadge({targetAt, serverTime, prefix = 'Ends in'}: Prope
 			: `${minutes}m ${String(seconds).padStart(2, '0')}s`
 
 	return (
-		<span className='font-mono text-xs tabular-nums text-gray-600 dark:text-gray-300'>
+		<span className='font-mono text-gray-600 text-xs tabular-nums dark:text-gray-300'>
 			{prefix} {formatted}
 		</span>
 	)

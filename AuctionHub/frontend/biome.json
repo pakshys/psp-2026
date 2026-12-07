@@ -54,6 +54,9 @@
 			"includes": ["**/*"],
 			"linter": {
 				"rules": {
+					"complexity": {
+						"useLiteralKeys": "off"
+					},
 					"correctness": {
 						"useImportExtensions": "off",
 						"noUnresolvedImports": "off"

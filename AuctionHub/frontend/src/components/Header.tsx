@@ -31,14 +31,12 @@ export function Header() {
 				<div className='flex items-center gap-2'>
 					<button
 						className='rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 text-sm transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800'
-						onClick={() => {}}
 						type='button'
 					>
 						Log in
 					</button>
 					<button
 						className='rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-sm text-white transition hover:bg-indigo-700'
-						onClick={() => {}}
 						type='button'
 					>
 						Register

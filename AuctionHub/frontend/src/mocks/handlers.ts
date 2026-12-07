@@ -1,8 +1,9 @@
 import {HttpResponse, http} from 'msw'
 import type {Auction} from '@/api/auctions'
 
-const now = Date.now()
-const mins = (m: number) => new Date(now + m * 60_000).toISOString()
+function minutesFromNow(minutes: number): string {
+	return new Date(Date.now() + minutes * 60_000).toISOString()
+}
 
 export const MOCK_AUCTIONS: Auction[] = [
 	{
@@ -18,15 +19,15 @@ export const MOCK_AUCTIONS: Auction[] = [
 		type: 'ASCENDING',
 		state: 'ACTIVE',
 		revision: 4,
-		startAt: mins(-45),
-		endAt: mins(95),
-		createdAt: mins(-120),
+		startAt: minutesFromNow(-45),
+		endAt: minutesFromNow(95),
+		createdAt: minutesFromNow(-120),
 		pricing: {
-			startingPriceCents: 140000,
+			startingPriceCents: 140_000,
 			incrementCents: 5000
 		},
-		currentPriceCents: 155000,
-		minimumBidCents: 160000,
+		currentPriceCents: 155_000,
+		minimumBidCents: 160_000,
 		nextPriceChangeAt: null,
 		images: [
 			{
@@ -53,16 +54,16 @@ export const MOCK_AUCTIONS: Auction[] = [
 		type: 'DESCENDING',
 		state: 'ACTIVE',
 		revision: 2,
-		startAt: mins(-10),
-		endAt: mins(40),
-		createdAt: mins(-90),
+		startAt: minutesFromNow(-10),
+		endAt: minutesFromNow(40),
+		createdAt: minutesFromNow(-90),
 		pricing: {
-			startingPriceCents: 95000,
-			floorPriceCents: 55000,
+			startingPriceCents: 95_000,
+			floorPriceCents: 55_000,
 			decrementCents: 1500,
 			stepSeconds: 30
 		},
-		currentPriceCents: 89000,
+		currentPriceCents: 89_000,
 		minimumBidCents: null,
 		nextPriceChangeAt: new Date(Date.now() + 30_000).toISOString(),
 		images: [
@@ -90,11 +91,11 @@ export const MOCK_AUCTIONS: Auction[] = [
 		type: 'SEALED',
 		state: 'ACTIVE',
 		revision: 1,
-		startAt: mins(-60),
-		endAt: mins(180),
-		createdAt: mins(-240),
+		startAt: minutesFromNow(-60),
+		endAt: minutesFromNow(180),
+		createdAt: minutesFromNow(-240),
 		pricing: {
-			minimumOfferCents: 1200000
+			minimumOfferCents: 1_200_000
 		},
 		currentPriceCents: null,
 		minimumBidCents: null,
@@ -124,15 +125,15 @@ export const MOCK_AUCTIONS: Auction[] = [
 		type: 'ASCENDING',
 		state: 'SCHEDULED',
 		revision: 1,
-		startAt: mins(30),
-		endAt: mins(360),
-		createdAt: mins(-30),
+		startAt: minutesFromNow(30),
+		endAt: minutesFromNow(360),
+		createdAt: minutesFromNow(-30),
 		pricing: {
-			startingPriceCents: 45000,
+			startingPriceCents: 45_000,
 			incrementCents: 2500
 		},
-		currentPriceCents: 45000,
-		minimumBidCents: 45000,
+		currentPriceCents: 45_000,
+		minimumBidCents: 45_000,
 		nextPriceChangeAt: null,
 		images: [
 			{
@@ -153,19 +154,20 @@ export const MOCK_AUCTIONS: Auction[] = [
 			displayName: 'AuctionHub Mock Data'
 		},
 		title: 'Apple Macintosh 128K (1984) Original Boxed',
-		description: 'Collector unit with keyboard and mouse, settled with a SOLD result.',
+		description:
+			'Collector unit with keyboard and mouse, settled with a SOLD result.',
 		category: 'ELECTRONICS',
 		type: 'ASCENDING',
 		state: 'ENDED',
 		revision: 9,
-		startAt: mins(-300),
-		endAt: mins(-15),
-		createdAt: mins(-400),
+		startAt: minutesFromNow(-300),
+		endAt: minutesFromNow(-15),
+		createdAt: minutesFromNow(-400),
 		pricing: {
-			startingPriceCents: 180000,
-			incrementCents: 10000
+			startingPriceCents: 180_000,
+			incrementCents: 10_000
 		},
-		currentPriceCents: 240000,
+		currentPriceCents: 240_000,
 		minimumBidCents: null,
 		nextPriceChangeAt: null,
 		images: [
@@ -179,52 +181,65 @@ export const MOCK_AUCTIONS: Auction[] = [
 		cancellationReason: null,
 		result: {
 			outcome: 'SOLD',
-			winningAmountCents: 240000,
-			settledAt: mins(-15)
+			winningAmountCents: 240_000,
+			settledAt: minutesFromNow(-15)
 		},
 		serverTime: new Date().toISOString()
 	}
 ]
 
+interface FilterCriteria {
+	q: string
+	category: string
+	type: string
+	state: string
+}
+
+function matchesAuctionFilters(
+	item: Auction,
+	criteria: FilterCriteria
+): boolean {
+	const stateMatches = criteria.state
+		? item.state === criteria.state
+		: item.state !== 'DRAFT'
+	if (!stateMatches) return false
+	if (criteria.category && item.category !== criteria.category) return false
+	if (criteria.type && item.type !== criteria.type) return false
+	if (!criteria.q) return true
+
+	const inTitle = item.title?.toLowerCase().includes(criteria.q) ?? false
+	const inDesc = item.description?.toLowerCase().includes(criteria.q) ?? false
+	return inTitle || inDesc
+}
+
+function listAuctions(url: URL) {
+	const criteria: FilterCriteria = {
+		q: url.searchParams.get('q')?.toLowerCase() ?? '',
+		category: url.searchParams.get('category') ?? '',
+		type: url.searchParams.get('type') ?? '',
+		state: url.searchParams.get('state') ?? ''
+	}
+	const limit = Math.max(
+		1,
+		Math.min(100, Number(url.searchParams.get('limit') ?? '3'))
+	)
+	const offset = Math.max(0, Number(url.searchParams.get('cursor') ?? '0'))
+
+	const filtered = MOCK_AUCTIONS.filter(item =>
+		matchesAuctionFilters(item, criteria)
+	)
+	const nowIso = new Date().toISOString()
+	const items = filtered
+		.slice(offset, offset + limit)
+		.map(a => ({...a, serverTime: nowIso}))
+	const nextOffset = offset + limit
+	const nextCursor = nextOffset < filtered.length ? String(nextOffset) : null
+
+	return HttpResponse.json({items, nextCursor, serverTime: nowIso})
+}
+
 export const handlers = [
-	http.get('/auctions', ({request}) => {
-		const url = new URL(request.url)
-		const q = url.searchParams.get('q')?.toLowerCase() ?? ''
-		const category = url.searchParams.get('category') ?? ''
-		const type = url.searchParams.get('type') ?? ''
-		const state = url.searchParams.get('state') ?? ''
-		const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? '3')))
-		const offset = Math.max(0, Number(url.searchParams.get('cursor') ?? '0'))
-
-		const filtered = MOCK_AUCTIONS.filter(item => {
-			if (state) {
-				if (item.state !== state) return false
-			} else if (item.state === 'DRAFT') {
-				return false
-			}
-			if (category && item.category !== category) return false
-			if (type && item.type !== type) return false
-			if (q) {
-				const matchTitle = item.title?.toLowerCase().includes(q)
-				const matchDesc = item.description?.toLowerCase().includes(q)
-				if (!matchTitle && !matchDesc) return false
-			}
-			return true
-		})
-
-		const nowIso = new Date().toISOString()
-		const items = filtered
-			.slice(offset, offset + limit)
-			.map(a => ({...a, serverTime: nowIso}))
-		const nextOffset = offset + limit
-		const nextCursor = nextOffset < filtered.length ? String(nextOffset) : null
-
-		return HttpResponse.json({
-			items,
-			nextCursor,
-			serverTime: nowIso
-		})
-	}),
+	http.get('/auctions', ({request}) => listAuctions(new URL(request.url))),
 	http.get('/auctions/:auctionId', ({params}) => {
 		const auctionId = String(params['auctionId'] ?? '')
 		const found = MOCK_AUCTIONS.find(a => a.id === auctionId)
