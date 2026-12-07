@@ -187,9 +187,43 @@ export const MOCK_AUCTIONS: Auction[] = [
 ]
 
 export const handlers = [
-	http.get('/auctions', () => {
+	http.get('/auctions', ({request}) => {
+		const url = new URL(request.url)
+		const q = url.searchParams.get('q')?.toLowerCase() ?? ''
+		const category = url.searchParams.get('category') ?? ''
+		const type = url.searchParams.get('type') ?? ''
+		const state = url.searchParams.get('state') ?? ''
+		const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? '3')))
+		const offset = Math.max(0, Number(url.searchParams.get('cursor') ?? '0'))
+
+		const filtered = MOCK_AUCTIONS.filter(item => {
+			if (state) {
+				if (item.state !== state) return false
+			} else if (item.state === 'DRAFT') {
+				return false
+			}
+			if (category && item.category !== category) return false
+			if (type && item.type !== type) return false
+			if (q) {
+				const matchTitle = item.title?.toLowerCase().includes(q)
+				const matchDesc = item.description?.toLowerCase().includes(q)
+				if (!matchTitle && !matchDesc) return false
+			}
+			return true
+		})
+
 		const nowIso = new Date().toISOString()
-		return HttpResponse.json(MOCK_AUCTIONS.map(a => ({...a, serverTime: nowIso})))
+		const items = filtered
+			.slice(offset, offset + limit)
+			.map(a => ({...a, serverTime: nowIso}))
+		const nextOffset = offset + limit
+		const nextCursor = nextOffset < filtered.length ? String(nextOffset) : null
+
+		return HttpResponse.json({
+			items,
+			nextCursor,
+			serverTime: nowIso
+		})
 	}),
 	http.get('/auctions/:auctionId', ({params}) => {
 		const auctionId = String(params['auctionId'] ?? '')

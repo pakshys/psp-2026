@@ -79,7 +79,21 @@ export const Auction = v.object({
 })
 export type Auction = v.InferOutput<typeof Auction>
 
-const Auctions = v.array(Auction)
+const AuctionPage = v.object({
+	items: v.array(Auction),
+	nextCursor: v.nullable(v.string()),
+	serverTime: v.string()
+})
+export type AuctionPage = v.InferOutput<typeof AuctionPage>
+
+export interface AuctionQueryParams {
+	q?: string
+	category?: AuctionCategory | ''
+	type?: AuctionType | ''
+	state?: AuctionState | ''
+	limit?: number
+	cursor?: string | null
+}
 
 export function formatEurCents(cents: number | null | undefined): string {
 	if (cents === null || cents === undefined) return '—'
@@ -89,12 +103,21 @@ export function formatEurCents(cents: number | null | undefined): string {
 	}).format(cents / 100)
 }
 
-export async function getAuctions(): Promise<Auction[]> {
-	const response = await fetch('/auctions')
+export async function getAuctions(params: AuctionQueryParams = {}): Promise<AuctionPage> {
+	const search = new URLSearchParams()
+	if (params.q?.trim()) search.set('q', params.q.trim())
+	if (params.category) search.set('category', params.category)
+	if (params.type) search.set('type', params.type)
+	if (params.state) search.set('state', params.state)
+	if (params.limit) search.set('limit', String(params.limit))
+	if (params.cursor) search.set('cursor', params.cursor)
+
+	const query = search.toString()
+	const response = await fetch(query ? `/auctions?${query}` : '/auctions')
 	if (!response.ok) {
 		throw new Error('Failed to fetch auctions')
 	}
-	return v.parse(Auctions, await response.json())
+	return v.parse(AuctionPage, await response.json())
 }
 
 export async function getAuctionById(auctionId: string): Promise<Auction> {

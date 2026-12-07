@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useRef, useState} from 'react'
 
 interface Properties {
 	targetAt: string | null
@@ -6,29 +6,32 @@ interface Properties {
 	prefix?: string
 }
 
-export function CountdownBadge({
-	targetAt,
-	serverTime,
-	prefix = 'Ends in'
-}: Properties) {
-	const [nowMs, setNowMs] = useState(() => Date.now())
+export function CountdownBadge({targetAt, serverTime, prefix = 'Ends in'}: Properties) {
+	const offsetRef = useRef<number | null>(null)
+	if (offsetRef.current === null) {
+		const serverMs = Date.parse(serverTime)
+		offsetRef.current = Number.isNaN(serverMs) ? 0 : serverMs - Date.now()
+	}
+
+	const [, setTick] = useState(0)
 
 	useEffect(() => {
-		const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
-		return () => window.clearInterval(timer)
-	}, [])
+		if (!targetAt) return
+		const intervalId = window.setInterval(() => {
+			setTick(t => t + 1)
+		}, 1000)
+		return () => window.clearInterval(intervalId)
+	}, [targetAt])
 
 	if (!targetAt) return null
 
-	const serverOffset = new Date(serverTime).getTime() - Date.now()
-	const remainingMs = new Date(targetAt).getTime() - (nowMs + serverOffset)
+	const targetMs = Date.parse(targetAt)
+	if (Number.isNaN(targetMs)) return null
+
+	const remainingMs = targetMs - (Date.now() + offsetRef.current)
 
 	if (remainingMs <= 0) {
-		return (
-			<span className='font-medium text-gray-500 text-xs'>
-				Boundary reached
-			</span>
-		)
+		return <span className='text-xs font-medium text-gray-500'>Boundary reached</span>
 	}
 
 	const totalSeconds = Math.floor(remainingMs / 1000)
@@ -42,7 +45,7 @@ export function CountdownBadge({
 			: `${minutes}m ${String(seconds).padStart(2, '0')}s`
 
 	return (
-		<span className='font-mono text-gray-600 text-xs dark:text-gray-300'>
+		<span className='font-mono text-xs tabular-nums text-gray-600 dark:text-gray-300'>
 			{prefix} {formatted}
 		</span>
 	)
