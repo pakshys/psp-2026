@@ -162,7 +162,7 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/CsrfOrForbidden'
- /sessions:
+  /sessions:
     get:
       tags: [Sessions]
       summary: List the current user's sessions
@@ -291,7 +291,7 @@ paths:
                   - $ref: '#/components/schemas/PublicAuctionDetail'
         '404':
           $ref: '#/components/responses/NotFound'
-patch:
+    patch:
       tags: [Auctions]
       summary: Update an auction draft
       description: Seller-only. Any subset may be supplied except type, which is immutable. Supplied pricing replaces the complete pricing object; null clears draft fields.
@@ -401,7 +401,7 @@ patch:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/InvalidState'
-/auctions/{id}/images:
+  /auctions/{id}/images:
     post:
       tags: [Images]
       summary: Upload an auction image
@@ -607,7 +607,7 @@ patch:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/InvalidState'
- /auctions/{id}/watch:
+  /auctions/{id}/watch:
     put:
       tags: [Watchlist]
       summary: Add an auction to the watchlist
@@ -640,15 +640,6 @@ patch:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/CsrfOrForbidden'
-  /auctions/{id}/offers/history:
-    get:
-      tags: [Offers and Results]
-      deprecated: true
-      summary: Reserved; use GET /auctions/{id}/offers
-      description: This path is not part of the endpoint catalogue. Use GET /auctions/{id}/offers for public ascending history.
-      responses:
-        '404':
-          description: Not found.
   /notifications:
     get:
       tags: [Notifications]
@@ -907,7 +898,7 @@ patch:
           $ref: '#/components/responses/CsrfOrForbidden'
         '400':
           $ref: '#/components/responses/InvalidCursorOrValidation'
-/health/live:
+  /health/live:
     get:
       tags: [Health]
       summary: Liveness probe
@@ -1297,7 +1288,7 @@ schemas:
           minimum: 0
         settledAt:
           $ref: '#/components/schemas/Timestamp'
-AuctionDetail:
+    AuctionDetail:
       type: object
       required: [id, seller, title, category, type, state, revision, startAt, endAt, createdAt, pricing, currentPriceCents, minimumBidCents, nextPriceChangeAt, images, isWatching, cancellationReason, result, serverTime]
       properties:
