@@ -8,8 +8,7 @@ namespace AuctionHub.Api.Controllers;
 public class NotificationsController (IIdentityService identity) : ControllerBase
 {
     [Authorize, HttpGet]
-    public Task<ActionResult<NotificationList>> ListNotifications
-    (
+    public Task<ActionResult<NotificationList>> ListNotifications(
         [FromQuery] bool? unreadOnly,
         [FromQuery] int? limit,
         [FromQuery] string? cursor,

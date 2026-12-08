@@ -8,8 +8,7 @@ namespace AuctionHub.Api.Controllers;
 public class AuctionsController : ControllerBase
 {
     [HttpGet]
-    public Task<ActionResult<PublicAuctionList>> ListAuctions
-        (
+    public Task<ActionResult<PublicAuctionList>> ListAuctions(
             [FromQuery] string? q,
             [FromQuery] string? category,
             [FromQuery] string? auctionType,
@@ -30,8 +29,7 @@ public class AuctionsController : ControllerBase
     }
 
     [Authorize, HttpGet("/me/auctions")]
-    public Task<ActionResult<PersonalAuctionList>> ListPersonalAuctions
-        (
+    public Task<ActionResult<PersonalAuctionList>> ListPersonalAuctions(
             [FromQuery] string scope,
             [FromQuery] string? q,
             [FromQuery] string? category,
