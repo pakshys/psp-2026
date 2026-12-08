@@ -71,8 +71,8 @@ public class AscendingPolicy : IAuctionPolicy
         {
             return AuctionResult.Unsold(auctionId, now);
         }
-        Offer winner = offers.MaxBy( o => o.AmountCents)!;
-        return AuctionResult.Sold(auctionId, now, winner);
+        Offer winningOffer = offers.MaxBy( o => o.AmountCents)!;
+        return AuctionResult.Sold(auctionId, now, winningOffer);
     }
 
 }
