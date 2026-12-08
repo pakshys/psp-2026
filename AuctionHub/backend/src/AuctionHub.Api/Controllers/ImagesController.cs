@@ -5,7 +5,7 @@ namespace AuctionHub.Api.Controllers;
 
 [ApiController]
 [Route("Auctions")]
-public class AuctionsController (IIdentityService identity) : ControllerBase
+public class ImagesController (IIdentityService identity) : ControllerBase
 {
     [Authorize, HttpPost("{id:guid}/images")]
     [Consumes("multipart/form-data")]
