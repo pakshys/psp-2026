@@ -1,1 +1,20 @@
-// Model, Section 13
+public record Auction(
+    Guid Id,
+    Guid SellerId,
+    string Title,
+    string Description,
+    AuctionCategory Category,
+    AuctionType Type,
+    AuctionState State,
+    DateTime? StartAt,
+    DateTime? EndAt,
+    long Revision,
+    long OfferSequence,
+    Guid? HighestOfferId,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    DateTime? EndedAt,
+    DateTime? CancelledAt,
+    Guid? CancelledBy,
+    string? CancellationReason
+);

@@ -1,1 +1,5 @@
-// Enum, Section 13
+public enum Role
+{
+    MEMBER,
+    ADMIN,
+}
