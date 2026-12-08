@@ -11,6 +11,6 @@ public class AuctionPriceConfig
     public long? DecrementCents { get; set; }
 
     public int? StepSeconds { get; set; }
-    public int? MinimumOfferCents { get; set; } 
+    public long? MinimumOfferCents { get; set; } 
 
 }

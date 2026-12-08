@@ -15,7 +15,7 @@ public class AuctionResult
     {
         if (winningOffer.AuctionId != auctionId)
         {
-            throw new ArgumentException("Winning offer must belong to the same offer");
+            throw new ArgumentException("Winning offer must belong to the same auction");
         }
         return new AuctionResult
         {
