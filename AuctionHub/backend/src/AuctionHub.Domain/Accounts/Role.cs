@@ -2,6 +2,6 @@ namespace AuctionHub.Domain.Accounts;
 
 public enum Role
 {
-    Member,
-    Admin
+    MEMBER,
+    ADMIN
 }
