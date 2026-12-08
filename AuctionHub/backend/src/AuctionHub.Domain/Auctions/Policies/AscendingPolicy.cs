@@ -67,7 +67,12 @@ public class AscendingPolicy : IAuctionPolicy
 
     public AuctionResult Settle(Guid auctionId, List<Offer> offers, DateTimeOffset now)
     {
-        throw new NotImplementedException();
+        if (offers.Count == 0)
+        {
+            return AuctionResult.Unsold(auctionId, now);
+        }
+        Offer winner = offers.MaxBy( o => o.AmountCents)!;
+        return AuctionResult.Sold(auctionId, now, winner);
     }
 
 }
