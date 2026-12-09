@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace AuctionHub.Api;
 
 public record RegisterRequest
-(
+{
     [Required, EmailAddress]
     public required string Email { get; init; }
 
@@ -12,4 +12,4 @@ public record RegisterRequest
 
     [Required]
     public required string Password { get; init; }
-)
+}

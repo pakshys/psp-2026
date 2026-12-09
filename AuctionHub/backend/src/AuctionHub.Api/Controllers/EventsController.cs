@@ -10,4 +10,7 @@ public class EventsController : ControllerBase
     [Authorize, HttpGet]
     [Produces("text/event-stream")]
     public Task SubscribeToEvents(CancellationToken ct)
+    {
+        throw new NotImplementedException();
+    }
 }
