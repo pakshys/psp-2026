@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub - Sign In</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container" style="max-width: 480px;">
+    <div id="error-box" class="notification-banner notification-error hidden"></div>
+
+    <div class="tile">
+      <h2 id="form-title">Sign In</h2>
+      <form id="auth-form">
+        <div class="form-group hidden" id="name-group">
+          <label for="displayName">Display Name (2–50 characters)</label>
+          <input type="text" id="displayName" minlength="2" maxlength="50">
+        </div>
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password (12–128 characters)</label>
+          <input type="password" id="password" minlength="12" maxlength="128" required>
+        </div>
+        <button type="submit" id="submit-btn" class="btn btn-primary" style="width:100%;">Sign In</button>
+      </form>
+
+      <div style="margin-top: 16px;">
+        <button id="toggle-mode-btn" class="btn btn-tertiary" style="width:100%;">
+          Need an account? Register
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    let isRegisterMode = false;
+
+    function showError(message) {
+      const errorBox = document.getElementById('error-box');
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+    }
+
+    function hideError() {
+      document.getElementById('error-box').classList.add('hidden');
+    }
+
+    function toggleAuthMode() {
+      isRegisterMode = !isRegisterMode;
+      hideError();
+
+      const nameGroup = document.getElementById('name-group');
+      const nameInput = document.getElementById('displayName');
+
+      if (isRegisterMode) {
+        document.getElementById('form-title').textContent = 'Create Account';
+        document.getElementById('submit-btn').textContent = 'Create Account';
+        document.getElementById('toggle-mode-btn').textContent = 'Already have an account? Sign In';
+        nameGroup.classList.remove('hidden');
+        nameInput.required = true;
+      } else {
+        document.getElementById('form-title').textContent = 'Sign In';
+        document.getElementById('submit-btn').textContent = 'Sign In';
+        document.getElementById('toggle-mode-btn').textContent = 'Need an account? Register';
+        nameGroup.classList.add('hidden');
+        nameInput.required = false;
+      }
+    }
+
+    async function handleAuthSubmit(event) {
+      event.preventDefault();
+      hideError();
+
+      const payload = {
+        email: document.getElementById('email').value,
+        password: document.getElementById('password').value
+      };
+
+      if (isRegisterMode) {
+        payload.displayName = document.getElementById('displayName').value;
+      }
+
+      const endpoint = isRegisterMode ? '/auth/register' : '/auth/login';
+
+      try {
+        const data = await apiRequest(endpoint, { method: 'POST', body: payload });
+        sessionStorage.setItem('csrfToken', data.csrfToken);
+        window.location.href = '../index.html';
+      } catch (err) {
+        showError(err.message || 'Authentication failed');
+      }
+    }
+
+    document.getElementById('toggle-mode-btn').addEventListener('click', toggleAuthMode);
+    document.getElementById('auth-form').addEventListener('submit', handleAuthSubmit);
+    initNavigation('login');
+  </script>
+</body>
+</html>

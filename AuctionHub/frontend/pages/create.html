@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub - Draft Editor</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container" style="max-width: 720px;">
+    <h1>Create / Edit Auction Draft</h1>
+    <div id="msg-box" class="notification-banner hidden"></div>
+
+    <div class="tile">
+      <div class="form-group">
+        <label for="type">Auction Mechanism (Immutable after creation)</label>
+        <select id="type">
+          <option value="ASCENDING">Ascending Price</option>
+          <option value="DESCENDING">Descending Price</option>
+          <option value="SEALED">Sealed-Bid</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="title">Item Title (5–120 characters)</label>
+        <input type="text" id="title" maxlength="120">
+      </div>
+
+      <div class="form-group">
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="COLLECTIBLES">Collectibles</option>
+          <option value="VEHICLES">Vehicles</option>
+          <option value="ELECTRONICS">Electronics</option>
+          <option value="HOME">Home</option>
+          <option value="EQUIPMENT">Equipment</option>
+          <option value="OTHER">Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="description">Description (20–5,000 characters)</label>
+        <textarea id="description" maxlength="5000"></textarea>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="startAt">Start Time (Local Time, min 5 mins ahead)</label>
+          <input type="datetime-local" id="startAt">
+        </div>
+        <div class="form-group">
+          <label for="endAt">End Time (Local Time, 10m to 30d duration)</label>
+          <input type="datetime-local" id="endAt">
+        </div>
+      </div>
+
+      <div id="pricing-ascending" class="grid-2">
+        <div class="form-group">
+          <label>Starting Price (EUR)</label>
+          <input type="number" id="asc-start" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Minimum Increment (EUR)</label>
+          <input type="number" id="asc-inc" step="0.01">
+        </div>
+      </div>
+
+      <div id="pricing-descending" class="grid-2 hidden">
+        <div class="form-group">
+          <label>Starting Price (EUR)</label>
+          <input type="number" id="desc-start" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Floor Price (EUR)</label>
+          <input type="number" id="desc-floor" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Price Decrement (EUR)</label>
+          <input type="number" id="desc-dec" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Step Interval (Seconds, 10–86400)</label>
+          <input type="number" id="desc-step" min="10" max="86400">
+        </div>
+      </div>
+
+      <div id="pricing-sealed" class="hidden">
+        <div class="form-group">
+          <label>Minimum Sealed Offer (EUR)</label>
+          <input type="number" id="seal-min" step="0.01">
+        </div>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-top:20px;">
+        <button id="save-btn" class="btn btn-secondary">Save Draft</button>
+        <button id="publish-btn" class="btn btn-primary">Publish Auction</button>
+        <button id="delete-btn" class="btn btn-danger hidden">Delete Draft</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    let draftId = new URLSearchParams(window.location.search).get('id');
+
+    function showMessage(text, isError = false) {
+      const msgBox = document.getElementById('msg-box');
+      msgBox.textContent = text;
+      msgBox.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
+    }
+
+    function eurosToCents(inputId) {
+      const rawValue = document.getElementById(inputId).value;
+      const numberValue = parseFloat(rawValue || 0);
+      return Math.round(numberValue * 100);
+    }
+
+    function togglePricingFields() {
+      const type = document.getElementById('type').value;
+      document.getElementById('pricing-ascending').classList.toggle('hidden', type !== 'ASCENDING');
+      document.getElementById('pricing-descending').classList.toggle('hidden', type !== 'DESCENDING');
+      document.getElementById('pricing-sealed').classList.toggle('hidden', type !== 'SEALED');
+    }
+
+    function buildPricingObject(type) {
+      if (type === 'ASCENDING') {
+        return {
+          startingPriceCents: eurosToCents('asc-start'),
+          incrementCents: eurosToCents('asc-inc')
+        };
+      }
+
+      if (type === 'DESCENDING') {
+        const stepValue = parseInt(document.getElementById('desc-step').value || 60, 10);
+        return {
+          startingPriceCents: eurosToCents('desc-start'),
+          floorPriceCents: eurosToCents('desc-floor'),
+          decrementCents: eurosToCents('desc-dec'),
+          stepSeconds: stepValue
+        };
+      }
+
+      return {
+        minimumOfferCents: eurosToCents('seal-min')
+      };
+    }
+
+    function buildDraftPayload(includeType) {
+      const type = document.getElementById('type').value;
+      const startVal = document.getElementById('startAt').value;
+      const endVal = document.getElementById('endAt').value;
+
+      const body = {
+        title: document.getElementById('title').value,
+        category: document.getElementById('category').value,
+        description: document.getElementById('description').value,
+        startAt: startVal ? new Date(startVal).toISOString() : null,
+        endAt: endVal ? new Date(endVal).toISOString() : null,
+        pricing: buildPricingObject(type)
+      };
+
+      if (includeType) {
+        body.type = type;
+      }
+
+      return body;
+    }
+
+    async function saveDraft() {
+      try {
+        if (!draftId) {
+          const payload = buildDraftPayload(true);
+          const created = await apiRequest('/auctions', { method: 'POST', body: payload });
+          draftId = created.id;
+          document.getElementById('type').disabled = true;
+          document.getElementById('delete-btn').classList.remove('hidden');
+        } else {
+          const payload = buildDraftPayload(false);
+          await apiRequest(`/auctions/${draftId}`, { method: 'PATCH', body: payload });
+        }
+        showMessage('Draft saved successfully.');
+        return true;
+      } catch (err) {
+        showMessage(err.message || 'Validation error', true);
+        return false;
+      }
+    }
+
+    async function publishDraft() {
+      const confirmed = confirm('Once published, item details, schedule, and prices become immutable. Continue?');
+      if (!confirmed) {
+        return;
+      }
+
+      const saved = await saveDraft();
+      if (!saved || !draftId) {
+        return;
+      }
+
+      try {
+        await apiRequest(`/auctions/${draftId}/publish`, { method: 'POST', body: {} });
+        window.location.href = `auction.html?id=${draftId}`;
+      } catch (err) {
+        showMessage(err.message || 'Could not publish draft', true);
+      }
+    }
+
+    async function deleteDraft() {
+      if (!confirm('Permanently delete this draft?')) {
+        return;
+      }
+      await apiRequest(`/auctions/${draftId}`, { method: 'DELETE' });
+      window.location.href = 'activity.html';
+    }
+
+    function setupPageEvents() {
+      document.getElementById('type').addEventListener('change', togglePricingFields);
+      document.getElementById('save-btn').addEventListener('click', saveDraft);
+      document.getElementById('publish-btn').addEventListener('click', publishDraft);
+      document.getElementById('delete-btn').addEventListener('click', deleteDraft);
+    }
+
+    async function startPage() {
+      setupPageEvents();
+      await initNavigation('create');
+      if (!currentUser) {
+        window.location.href = 'login.html';
+      }
+    }
+
+    startPage();
+  </script>
+</body>
+</html>

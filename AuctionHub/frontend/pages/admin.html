@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub - Administration</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container">
+    <h1>Administration</h1>
+
+    <div class="tile">
+      <h2>Users Moderation</h2>
+      <table>
+        <thead><tr><th>Display Name</th><th>Email</th><th>Role</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody id="admin-users-body"></tbody>
+      </table>
+    </div>
+
+    <div class="tile">
+      <h2>Moderation Audit Trail</h2>
+      <table>
+        <thead><tr><th>Action</th><th>Actor ID</th><th>Target / Auction</th><th>Reason</th><th>Timestamp</th></tr></thead>
+        <tbody id="admin-audit-body"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script>
+    function renderUserRow(user) {
+      const statusBadge = user.blockedAt
+        ? '<span class="tag tag-cancelled">BLOCKED</span>'
+        : '<span class="tag tag-active">ACTIVE</span>';
+
+      let actionButton = '—';
+      if (user.role !== 'ADMIN') {
+        if (user.blockedAt) {
+          actionButton = `<button class="btn btn-secondary" onclick="unblockUser('${user.id}')">Unblock</button>`;
+        } else {
+          actionButton = `<button class="btn btn-danger" onclick="blockUser('${user.id}')">Block</button>`;
+        }
+      }
+
+      return `
+        <tr>
+          <td>${user.displayName}</td>
+          <td>${user.email}</td>
+          <td>${user.role}</td>
+          <td>${statusBadge}</td>
+          <td>${actionButton}</td>
+        </tr>
+      `;
+    }
+
+    async function loadUsers() {
+      const data = await apiRequest('/admin/users');
+      let rowsHtml = '';
+      for (const user of data.items) {
+        rowsHtml += renderUserRow(user);
+      }
+      document.getElementById('admin-users-body').innerHTML = rowsHtml;
+    }
+
+    async function blockUser(userId) {
+      const reason = prompt('Enter block reason (10–500 characters):');
+      if (!reason) {
+        return;
+      }
+      await apiRequest(`/admin/users/${userId}/block`, { method: 'PUT', body: { reason } });
+      await loadUsers();
+      await loadAudit();
+    }
+
+    async function unblockUser(userId) {
+      if (!confirm('Unblock this user?')) {
+        return;
+      }
+      await apiRequest(`/admin/users/${userId}/block`, { method: 'DELETE' });
+      await loadUsers();
+      await loadAudit();
+    }
+
+    function renderAuditRow(entry) {
+      const actor = entry.actorId || 'SYSTEM';
+      const target = entry.targetUserId || entry.auctionId || '—';
+      const reason = entry.reason || '—';
+
+      return `
+        <tr>
+          <td><strong>${entry.action}</strong></td>
+          <td style="font-size:12px;">${actor}</td>
+          <td style="font-size:12px;">${target}</td>
+          <td>${reason}</td>
+          <td>${formatTime(entry.createdAt)}</td>
+        </tr>
+      `;
+    }
+
+    async function loadAudit() {
+      const data = await apiRequest('/admin/audit');
+      let rowsHtml = '';
+      for (const entry of data.items) {
+        rowsHtml += renderAuditRow(entry);
+      }
+      document.getElementById('admin-audit-body').innerHTML = rowsHtml;
+    }
+
+    async function startPage() {
+      await initNavigation('admin');
+      if (!currentUser || currentUser.role !== 'ADMIN') {
+        window.location.href = '../index.html';
+        return;
+      }
+      await loadUsers();
+      await loadAudit();
+    }
+
+    startPage();
+  </script>
+</body>
+</html>

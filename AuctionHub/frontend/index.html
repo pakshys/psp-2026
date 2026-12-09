@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container">
+    <h1>Public Auctions</h1>
+
+    <div class="tile grid-3">
+      <div class="form-group">
+        <label for="q">Search Title / Description</label>
+        <input type="text" id="q" maxlength="100" placeholder="e.g. Vintage camera">
+      </div>
+
+      <div class="form-group">
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="">All Categories</option>
+          <option value="COLLECTIBLES">Collectibles</option>
+          <option value="VEHICLES">Vehicles</option>
+          <option value="ELECTRONICS">Electronics</option>
+          <option value="HOME">Home</option>
+          <option value="EQUIPMENT">Equipment</option>
+          <option value="OTHER">Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="type">Type</label>
+        <select id="type">
+          <option value="">All Types</option>
+          <option value="ASCENDING">Ascending</option>
+          <option value="DESCENDING">Descending</option>
+          <option value="SEALED">Sealed-Bid</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="state">State</label>
+        <select id="state">
+          <option value="">Active & Scheduled</option>
+          <option value="ACTIVE">Active</option>
+          <option value="SCHEDULED">Scheduled</option>
+          <option value="ENDED">Ended</option>
+          <option value="CANCELLED">Cancelled</option>
+        </select>
+      </div>
+
+      <div class="form-group" style="display:flex; align-items:flex-end;">
+        <button id="search-btn" class="btn btn-primary" style="width:100%;">Filter Auctions</button>
+      </div>
+    </div>
+
+    <div id="auction-list" class="grid-3"></div>
+
+    <div style="margin-top: 16px;">
+      <button id="reset-page-btn" class="btn btn-secondary">First Page</button>
+      <button id="next-page-btn" class="btn btn-tertiary" disabled>Next Page</button>
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    let nextCursor = null;
+
+    function buildFilterQuery(cursor) {
+      const params = new URLSearchParams();
+      const searchText = document.getElementById('q').value.trim();
+      const category = document.getElementById('category').value;
+      const type = document.getElementById('type').value;
+      const state = document.getElementById('state').value;
+
+      if (searchText) {
+        params.set('q', searchText);
+      }
+      if (category) {
+        params.set('category', category);
+      }
+      if (type) {
+        params.set('type', type);
+      }
+      if (state) {
+        params.set('state', state);
+      }
+      if (cursor) {
+        params.set('cursor', cursor);
+      }
+
+      return params.toString();
+    }
+
+    function getPriceLabel(item) {
+      if (item.type === 'SEALED') {
+        return 'Hidden (Sealed)';
+      }
+      return formatEur(item.currentPriceCents);
+    }
+
+    function renderAuctionCard(item) {
+      const stateClass = 'tag-' + item.state.toLowerCase();
+      const priceText = getPriceLabel(item);
+
+      return `
+        <div class="tile">
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+            <span class="tag">${item.type}</span>
+            <span class="tag ${stateClass}">${item.state}</span>
+          </div>
+          <h3>${item.title}</h3>
+          <p style="color:#525252; font-size:12px; margin-bottom:12px;">${item.category}</p>
+          <p><strong>Price:</strong> ${priceText}</p>
+          <p style="font-size:12px; margin-bottom:16px;">Ends: ${formatTime(item.endAt)}</p>
+          <a href="pages/auction.html?id=${item.id}" class="btn btn-primary" style="width:100%;">Open Auction</a>
+        </div>
+      `;
+    }
+
+    function renderAuctionList(items) {
+      const listElement = document.getElementById('auction-list');
+
+      if (items.length === 0) {
+        listElement.innerHTML = '<div class="tile">No auctions found matching your filters.</div>';
+        return;
+      }
+
+      let html = '';
+      for (const item of items) {
+        html += renderAuctionCard(item);
+      }
+      listElement.innerHTML = html;
+    }
+
+    async function loadAuctions(cursor = null) {
+      const queryString = buildFilterQuery(cursor);
+      const data = await apiRequest(`/auctions?${queryString}`);
+
+      nextCursor = data.nextCursor;
+      document.getElementById('next-page-btn').disabled = !nextCursor;
+      renderAuctionList(data.items);
+    }
+
+    function setupPageEvents() {
+      document.getElementById('search-btn').addEventListener('click', () => {
+        loadAuctions(null);
+      });
+
+      document.getElementById('reset-page-btn').addEventListener('click', () => {
+        loadAuctions(null);
+      });
+
+      document.getElementById('next-page-btn').addEventListener('click', () => {
+        loadAuctions(nextCursor);
+      });
+    }
+
+    async function startPage() {
+      setupPageEvents();
+      await initNavigation('browse');
+      await loadAuctions();
+
+      if (!currentUser) {
+        setInterval(() => {
+          loadAuctions(null);
+        }, 5000);
+      }
+    }
+
+    startPage();
+  </script>
+</body>
+</html>
