@@ -1,1 +1,7 @@
-// Enum, Section 13
+namespace AuctionHub.Domain.Accounts;
+
+public enum Role
+{
+    MEMBER,
+    ADMIN
+}
