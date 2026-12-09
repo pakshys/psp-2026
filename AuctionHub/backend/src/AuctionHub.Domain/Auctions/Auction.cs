@@ -43,7 +43,7 @@ public class Auction
 
     }
 
-    // Section 4.2 and 6.1: full validation happens on publication. Returns an empty list on success.
+    // Returns an empty list on success
     public List<AuctionError> Publish(DateTimeOffset now, IAuctionPolicy policy)
     {
         List<AuctionError> errors = new List<AuctionError>();
@@ -109,6 +109,79 @@ public class Auction
         return errors;
     }
 
+    public AuctionError? Start(DateTimeOffset now)
+    {
+        if (State != AuctionState.SCHEDULED)
+            return AuctionError.InvalidState();
+        if (now < StartAt)
+            return AuctionError.InvalidState("auction has not reached its start time");
+        State = AuctionState.ACTIVE;
+        Touch(now);
+        return null;
+    }
+
+    public AuctionError? End(DateTimeOffset now)
+    {
+        if (State != AuctionState.ACTIVE)
+            return AuctionError.InvalidState();
+        State = AuctionState.ENDED;
+        EndedAt = now;
+        Touch(now);
+        return null;
+    }
+
+    public AuctionError? CancelBySeller(Guid personId, DateTimeOffset now)
+    {
+        if (personId != SellerId)
+            return AuctionError.Forbidden();
+        if (State != AuctionState.SCHEDULED || now >= StartAt)
+            return AuctionError.InvalidState("can only cancel before the auction starts");
+        
+        State = AuctionState.CANCELLED;
+        CancelledAt = now;
+        CancelledBy = personId;
+        Touch(now);
+        return null;
+    }
+
+    public AuctionError? CancelByAdmin(Guid adminId, string? reason, DateTimeOffset now)
+    {
+        if (State != AuctionState.ACTIVE && State != AuctionState.SCHEDULED)
+            return AuctionError.InvalidState();
+       
+        reason = reason?.Trim() ?? "";
+        if (reason.Length < AuctionLimits.MinCancelReasonLength || reason.Length > AuctionLimits.MaxCancelReasonLength)
+            return AuctionError.Validation($"reason must be between {AuctionLimits.MinCancelReasonLength} and {AuctionLimits.MaxCancelReasonLength} characters");
+
+        State = AuctionState.CANCELLED;
+        CancelledAt = now;
+        CancelledBy = adminId;
+        CancellationReason = reason;
+        Touch(now);
+        return null;
+    }
+
+    public bool IsFinal => 
+        State == AuctionState.ENDED || State == AuctionState.CANCELLED;
+
+    public bool IsParticipationOpen(DateTimeOffset now) => 
+        State == AuctionState.ACTIVE && now < EndAt;
+
+    public EffectiveAuctionState EffectiveState(DateTimeOffset now)
+    {
+        if ((State == AuctionState.SCHEDULED || State == AuctionState.ACTIVE) && now >= EndAt)
+            return EffectiveAuctionState.FINALIZING;
+        if (State == AuctionState.SCHEDULED && now >= StartAt)
+            return EffectiveAuctionState.ACTIVE;
+        return Enum.Parse<EffectiveAuctionState>(State.ToString());
+    }
+
+    public bool ApplyDueTransitions(DateTimeOffset now)
+    {
+        if (State == AuctionState.SCHEDULED && now >= StartAt)
+            Start(now);
+        return State == AuctionState.ACTIVE && now >= EndAt;
+    }
     private void Touch(DateTimeOffset now)
     {
         Revision++;

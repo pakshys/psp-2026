@@ -10,4 +10,6 @@ public static class AuctionLimits
     public static readonly TimeSpan MaxStartDelay = TimeSpan.FromDays(90);
     public static readonly TimeSpan MinDuration = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan MaxDuration = TimeSpan.FromDays(30);
+
+    public const int MinCancelReasonLength = 10, MaxCancelReasonLength = 500;
 }
