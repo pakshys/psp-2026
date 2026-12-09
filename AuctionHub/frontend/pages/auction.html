@@ -164,7 +164,7 @@
       const infoEl = document.getElementById('my-offer-info');
 
       if (myOffer) {
-        infoEl.textContent = 'Your submitted offer: ' + formatEur(myOffer.amountCents);
+        infoEl.textContent = 'Your submitted offer: ' + formatEur(myOffer.offer.amountCents);
       } else {
         infoEl.textContent = 'You have not submitted an offer.';
       }
