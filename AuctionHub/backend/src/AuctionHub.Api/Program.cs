@@ -29,6 +29,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthorization();
 
-app.MapControllers();
+var api = app.MapGroup("/api/v1");
+api.MapControllers();
 
 app.Run();
