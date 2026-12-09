@@ -176,6 +176,7 @@ public class Auction
         return Enum.Parse<EffectiveAuctionState>(State.ToString());
     }
 
+    // Returns true if the auction should be ended
     public bool ApplyDueTransitions(DateTimeOffset now)
     {
         if (State == AuctionState.SCHEDULED && now >= StartAt)
