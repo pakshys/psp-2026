@@ -43,6 +43,25 @@ public class Auction
 
     }
 
+    public AuctionError? UpdateDraft(
+        string? title, string? description, AuctionCategory? category,
+        DateTimeOffset? startAt, DateTimeOffset? endAt,
+        AuctionPriceConfig pricing, DateTimeOffset now)
+    {
+        if (State != AuctionState.DRAFT)
+            return AuctionError.InvalidState("only drafts can be edited");
+
+        Title = title;
+        Description = description;
+        Category = category;
+        StartAt = startAt;
+        EndAt = endAt;
+        pricing.AuctionId = Id;
+        PriceConfig = pricing;
+        Touch(now);
+        return null;
+    }
+
     // Returns an empty list on success
     public List<AuctionError> Publish(DateTimeOffset now, IAuctionPolicy policy)
     {
