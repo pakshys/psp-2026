@@ -182,6 +182,21 @@ public class Auction
             Start(now);
         return State == AuctionState.ACTIVE && now >= EndAt;
     }
+
+    public AuctionError? RecordOffer(Offer offer, DateTimeOffset now)
+    {
+        if (offer.BidderId == SellerId)
+            return AuctionError.Forbidden("seller cannot participate in their own auction");
+        if (!IsParticipationOpen(now))
+            return AuctionError.NotActive();
+
+        OfferSequence++;
+        offer.Sequence = OfferSequence;
+        if (Type == AuctionType.ASCENDING)
+            HighestOfferId = offer.Id;
+        Touch(now);
+        return null;
+    }
     private void Touch(DateTimeOffset now)
     {
         Revision++;
