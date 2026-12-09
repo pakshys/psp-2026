@@ -25,36 +25,11 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-// Example DB usage
-app.MapGet(
-    "/debug/cancelled-auctions",
-    async (Npgsql.NpgsqlDataSource db) =>
-    {
-        await using var conn = await db.OpenConnectionAsync();
-
-        var rows = await conn.QueryAsync<CancelledAuctionRow>(
-            """
-            SELECT
-                u.id as user_id,
-                u.display_name,
-                a.cancellation_reason
-            FROM auctions AS a
-            JOIN users AS u ON u.id = a.seller_id
-            WHERE a.state = 'CANCELLED'
-            """
-        );
-
-        return Results.Ok(rows);
-    }
-);
-
 app.UseHttpsRedirection();
 
 app.UseAuthorization();
 
-app.MapControllers();
+var api = app.MapGroup("/api/v1");
+api.MapControllers();
 
 app.Run();
-
-// Result type for the example
-public sealed record CancelledAuctionRow(Guid UserId, string DisplayName, string? CancellationReason);
