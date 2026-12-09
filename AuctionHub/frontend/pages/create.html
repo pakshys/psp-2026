@@ -111,6 +111,97 @@
       msgBox.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
     }
 
+    function padTwoDigits(num) {
+      if (num < 10) {
+        return '0' + num;
+      }
+      return String(num);
+    }
+
+    function isoToLocalInput(isoString) {
+      if (!isoString) {
+        return '';
+      }
+
+      const date = new Date(isoString);
+      if (Number.isNaN(date.getTime())) {
+        return '';
+      }
+
+      const year = date.getFullYear();
+      const month = padTwoDigits(date.getMonth() + 1);
+      const day = padTwoDigits(date.getDate());
+      const hours = padTwoDigits(date.getHours());
+      const minutes = padTwoDigits(date.getMinutes());
+      return year + '-' + month + '-' + day + 'T' + hours + ':' + minutes;
+    }
+
+    function centsToEurosText(cents) {
+      if (typeof cents !== 'number') {
+        return '';
+      }
+      return (cents / 100).toFixed(2);
+    }
+
+    function fillPricingForm(draft) {
+      const pricing = draft.pricing || {};
+
+      if (draft.type === 'ASCENDING') {
+        document.getElementById('asc-start').value = centsToEurosText(pricing.startingPriceCents);
+        document.getElementById('asc-inc').value = centsToEurosText(pricing.incrementCents);
+        return;
+      }
+
+      if (draft.type === 'DESCENDING') {
+        document.getElementById('desc-start').value = centsToEurosText(pricing.startingPriceCents);
+        document.getElementById('desc-floor').value = centsToEurosText(pricing.floorPriceCents);
+        document.getElementById('desc-dec').value = centsToEurosText(pricing.decrementCents);
+        if (typeof pricing.stepSeconds === 'number') {
+          document.getElementById('desc-step').value = String(pricing.stepSeconds);
+        }
+        return;
+      }
+
+      if (draft.type === 'SEALED') {
+        document.getElementById('seal-min').value = centsToEurosText(pricing.minimumOfferCents);
+      }
+    }
+
+    function populateDraftFields(draft) {
+      if (!draft) {
+        return;
+      }
+
+      document.getElementById('type').value = draft.type || 'ASCENDING';
+      document.getElementById('type').disabled = true;
+      document.getElementById('delete-btn').classList.remove('hidden');
+
+      document.getElementById('title').value = draft.title || '';
+      document.getElementById('description').value = draft.description || '';
+      document.getElementById('startAt').value = isoToLocalInput(draft.startAt);
+      document.getElementById('endAt').value = isoToLocalInput(draft.endAt);
+
+      if (draft.category) {
+        document.getElementById('category').value = draft.category;
+      }
+
+      togglePricingFields();
+      fillPricingForm(draft);
+    }
+
+    async function loadExistingDraft() {
+      if (!draftId) {
+        return;
+      }
+
+      try {
+        const draft = await apiRequest('/auctions/' + draftId);
+        populateDraftFields(draft);
+      } catch (err) {
+        showMessage(err.message || 'Could not load draft', true);
+      }
+    }
+
     function eurosToCents(inputId) {
       const rawValue = document.getElementById(inputId).value;
       const numberValue = parseFloat(rawValue || 0);
@@ -227,7 +318,9 @@
       await initNavigation('create');
       if (!currentUser) {
         window.location.href = 'login.html';
+        return;
       }
+      await loadExistingDraft();
     }
 
     startPage();
