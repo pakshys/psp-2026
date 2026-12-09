@@ -163,7 +163,7 @@
       const myOffer = await apiRequest(`/auctions/${auctionId}/my-offer`);
       const infoEl = document.getElementById('my-offer-info');
 
-      if (myOffer) {
+      if (myOffer && myOffer.offer) {
         infoEl.textContent = 'Your submitted offer: ' + formatEur(myOffer.offer.amountCents);
       } else {
         infoEl.textContent = 'You have not submitted an offer.';
@@ -333,9 +333,15 @@
     async function startPage() {
       setupPageEvents();
       await initNavigation('');
+
+      if (!auctionId) {
+        showBanner('Missing auction ID in URL.', true);
+        return;
+      }
+
       await loadAuctionDetail();
-      connectRealtime([auctionId], loadAuctionDetail);
-      setInterval(loadAuctionDetail, 15000);
+        connectRealtime([auctionId], loadAuctionDetail);
+      // setInterval(loadAuctionDetail, 15000); // update every 15 seconds
     }
 
     startPage();
