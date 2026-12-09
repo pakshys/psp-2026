@@ -11,6 +11,7 @@ DefaultTypeMap.MatchNamesWithUnderscores = true;
 builder.Services.AddNpgsqlDataSource(connectionString);
 
 builder.Services.AddHostedService<OutboxWorker>();
+builder.Services.AddHostedService<Scheduler>();
 
 var host = builder.Build();
 host.Run();
