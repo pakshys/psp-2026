@@ -1,1 +1,9 @@
-// Enum, Section ?, Base on DB tables?
+public enum OutboxKind
+{
+    AUCTION_STARTED,
+    AUCTION_ENDED,
+    AUCTION_CANCELLED,
+    STARTING_SOON,
+    ENDING_SOON,
+    BID_ACCEPTED,
+}
