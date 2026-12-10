@@ -1,10 +1,11 @@
+using AuctionHub.Application.Interfaces;
 using AuctionHub.Domain.Accounts;
 using Dapper;
 using Npgsql;
 
 namespace AuctionHub.Infrastructure.Repositories;
 
-public class SessionRepository(NpgsqlDataSource db)
+public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
 {
     public async Task InsertAsync(Session session)
     {
