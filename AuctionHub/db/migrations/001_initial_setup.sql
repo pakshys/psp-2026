@@ -180,7 +180,7 @@ CREATE TYPE reminder_kind AS ENUM ('STARTING_SOON', 'ENDING_SOON');
 CREATE TABLE reminder_markers (
     auction_id uuid          NOT NULL REFERENCES auctions (id),
     kind       reminder_kind NOT NULL,
-    event_id   uuid          NOT NULL REFERENCES outbox_events (id),
+    event_id   uuid          NOT NULL UNIQUE REFERENCES outbox_events (id),
     PRIMARY KEY (auction_id, kind)
 );
 
