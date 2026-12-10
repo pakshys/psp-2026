@@ -1,6 +1,7 @@
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Infrastructure.Persistence;
 using AuctionHub.Infrastructure.Repositories;
+using AuctionHub.Infrastructure.Utilities;
 using Dapper;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +16,8 @@ DefaultTypeMap.MatchNamesWithUnderscores = true;
 builder.Services.AddNpgsqlDataSource(connectionString);
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISessionRepository, SessionRepository>();
+builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
+builder.Services.AddScoped<ITokenGenerator, TokenGenerator>();
 builder.Services.AddControllers();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
