@@ -7,7 +7,9 @@ public enum AuctionErrorCode
     BID_TOO_LOW,
     PRICE_CHANGED,
     OFFER_EXISTS,
-    PRICE_LIMIT
+    PRICE_LIMIT,
+    INVALID_STATE,
+    FORBIDDEN
 }
 
 public record AuctionError(AuctionErrorCode Code, string Message, long? AmountCents = null)
@@ -31,4 +33,10 @@ public record AuctionError(AuctionErrorCode Code, string Message, long? AmountCe
 
     public static AuctionError PriceLimit() =>
         new(AuctionErrorCode.PRICE_LIMIT, "Price limit reached.");
+
+    public static AuctionError InvalidState(string message = "The auction is not in a state that allows this action.") =>
+        new(AuctionErrorCode.INVALID_STATE, message);
+
+    public static AuctionError Forbidden(string message = "You are not allowed to perform this action.") =>
+        new(AuctionErrorCode.FORBIDDEN, message);
 }
