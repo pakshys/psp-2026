@@ -148,7 +148,8 @@ CREATE TABLE push_deliveries (
     attempts        integer             NOT NULL,
     next_attempt_at timestamptz         NOT NULL,
     expires_at      timestamptz         NOT NULL,
-    last_error_code varchar(100)
+    last_error_code varchar(100),
+    UNIQUE (notification_id, subscription_id)
 );
 
 CREATE TABLE idempotency_records (
