@@ -32,48 +32,8 @@
   </main>
 
   <script src="../js/api.js"></script>
+  <script src="../js/format.js"></script>
   <script src="../js/auth.js"></script>
-  <script>
-    let currentScope = 'selling';
-
-    async function loadScope(scope) {
-      currentScope = scope;
-      document.querySelectorAll('.scope-btn').forEach(btn => {
-        btn.className = btn.dataset.scope === scope ? 'btn btn-primary scope-btn' : 'btn btn-tertiary scope-btn';
-      });
-
-      const data = await apiRequest(`/me/auctions?scope=${scope}`);
-      const tbody = document.getElementById('activity-body');
-
-      if (data.items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5">No auctions in this list.</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = data.items.map(item => `
-        <tr>
-          <td>${item.title || '(Untitled Draft)'}</td>
-          <td>${item.type}</td>
-          <td><span class="tag tag-${item.state.toLowerCase()}">${item.state}</span></td>
-          <td>${formatTime(item.endAt)}</td>
-          <td>
-            ${item.state === 'DRAFT'
-              ? `<a href="create.html?id=${item.id}" class="btn btn-secondary">Edit Draft</a>`
-              : `<a href="auction.html?id=${item.id}" class="btn btn-primary">Open</a>`}
-          </td>
-        </tr>
-      `).join('');
-    }
-
-    document.querySelectorAll('.scope-btn').forEach(btn => {
-      btn.addEventListener('click', () => loadScope(btn.dataset.scope));
-    });
-
-    (async () => {
-      await initNavigation('activity');
-      if (!currentUser) { window.location.href = 'login.html'; return; }
-      loadScope('selling');
-    })();
-  </script>
+  <script src="../js/pages/activity.js"></script>
 </body>
 </html>

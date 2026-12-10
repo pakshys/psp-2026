@@ -1,24 +1,5 @@
 const API_BASE = '/api/v1';
 
-function formatEur(cents) {
-  if (cents === null || cents === undefined) {
-    return '—';
-  }
-  const euros = (cents / 100).toFixed(2);
-  return '€' + euros;
-}
-
-function formatTime(isoString) {
-  if (!isoString) {
-    return '—';
-  }
-  const date = new Date(isoString);
-  return date.toLocaleString([], {
-    dateStyle: 'medium',
-    timeStyle: 'short'
-  });
-}
-
 function generateUUID() {
   return crypto.randomUUID();
 }
@@ -48,12 +29,18 @@ async function apiRequest(path, options = {}) {
     body = JSON.stringify(body);
   }
 
-  const response = await fetch(API_BASE + path, {
+  const fetchOptions = {
     ...options,
     headers,
     body,
     credentials: 'same-origin'
-  });
+  };
+
+  if (!options.method || options.method === 'GET') {
+    fetchOptions.cache = 'no-store';
+  }
+
+  const response = await fetch(API_BASE + path, fetchOptions);
 
   if (response.status === 204) {
     return null;
