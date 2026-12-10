@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace AuctionHub.Api.Controllers;
 
 [ApiController]
-[Route("Auctions")]
+[Route("auctions")]
 public class ImagesController (IIdentityService identity) : ControllerBase
 {
     [Authorize, HttpPost("{id:guid}/images")]

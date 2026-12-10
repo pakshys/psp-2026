@@ -11,5 +11,6 @@ public record RegisterRequest
     public required string DisplayName { get; init; }
 
     [Required]
+    [DataType(DataType.Password)]
     public required string Password { get; init; }
 }
