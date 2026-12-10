@@ -30,23 +30,23 @@ public enum AuctionOutcome
 
 public record AuctionPricing
 {
-    [Range(0, int.MaxValue)]
-    public int? StartingPriceCents { get; init; }
+    [Range(typeof(long), "0", "100000000")]
+    public long? StartingPriceCents { get; init; }
 
-    [Range(1, int.MaxValue)]
-    public int? IncrementCents { get; init; }
+    [Range(typeof(long), "1", "100000000")]
+    public long? IncrementCents { get; init; }
 
-    [Range(0, int.MaxValue)]
-    public int? FloorPriceCents { get; init; }
+    [Range(typeof(long), "0", "100000000")]
+    public long? FloorPriceCents { get; init; }
 
-    [Range(1, int.MaxValue)]
-    public int? DecrementCents { get; init; }
+    [Range(typeof(long), "1", "100000000")]
+    public long? DecrementCents { get; init; }
 
     [Range(1, int.MaxValue)]
     public int? StepSeconds { get; init; }
 
-    [Range(0, int.MaxValue)]
-    public int? MinimumOfferCents { get; init; }
+    [Range(typeof(long), "0", "100000000")]
+    public long? MinimumOfferCents { get; init; }
 }
 
 public record SellerSummary
@@ -73,8 +73,8 @@ public record AuctionResult
     [Required]
     public required AuctionOutcome Outcome { get; init; }
 
-    [Range(0, int.MaxValue)]
-    public int? WinningAmountCents { get; init; }
+    [Range(typeof(long), "0", "100000000")]
+    public long? WinningAmountCents { get; init; }
 
     public required DateTimeOffset SettledAt { get; init; }
 }
@@ -105,9 +105,9 @@ public record AuctionDetail
 
     public AuctionPricing? Pricing { get; init; }
 
-    public int? CurrentPriceCents { get; init; }
+    public long? CurrentPriceCents { get; init; }
 
-    public int? MinimumBidCents { get; init; }
+    public long? MinimumBidCents { get; init; }
 
     public DateTimeOffset? NextPriceChangeAt { get; init; }
 
@@ -144,9 +144,9 @@ public record PublicAuctionDetail
 
     public required DateTimeOffset CreatedAt { get; init; }
 
-    public int? CurrentPriceCents { get; init; }
+    public long? CurrentPriceCents { get; init; }
 
-    public int? MinimumBidCents { get; init; }
+    public long? MinimumBidCents { get; init; }
 
     public DateTimeOffset? NextPriceChangeAt { get; init; }
 
