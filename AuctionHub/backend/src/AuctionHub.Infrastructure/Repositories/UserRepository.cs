@@ -16,9 +16,18 @@ public class UserRepository(NpgsqlDataSource db) : IUserRepository
             INSERT INTO users
             (id, email, display_name, password_hash, role, blocked_at, created_at)
             VALUES
-            (@Id, @Email, @DisplayName, @PasswordHash, @Role, @BlockedAt, @CreatedAt)
+            (@Id, @Email, @DisplayName, @PasswordHash, @Role::role, @BlockedAt, @CreatedAt)
             """,
-            user
+            new
+            {
+                user.Id,
+                user.Email,
+                user.DisplayName,
+                user.PasswordHash,
+                Role = user.Role.ToString(),
+                user.BlockedAt,
+                user.CreatedAt
+            }
         );
     }
 
