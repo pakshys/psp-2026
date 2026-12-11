@@ -1,14 +1,10 @@
 using AuctionHub.Application.Interfaces;
-<<<<<<< HEAD
 using AuctionHub.Application.Models;
-=======
->>>>>>> boss
 using AuctionHub.Infrastructure.Persistence;
 using Dapper;
 
 namespace AuctionHub.Infrastructure.Repositories;
 
-<<<<<<< HEAD
 public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
 {
     private const string SnapshotColumns = "id, seller_id AS SellerId, type, state, start_at AS StartAt, end_at AS EndAt, revision, offer_sequence AS OfferSequence";
@@ -44,7 +40,12 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
         return await uow.Connection.QuerySingleOrDefaultAsync<AuctionPriceConfig>(command);
     }
 }
-=======
+using AuctionHub.Application.Interfaces;
+using AuctionHub.Infrastructure.Persistence;
+using Dapper;
+
+namespace AuctionHub.Infrastructure.Repositories;
+
 
 public class AuctionRepository(UnitOfWork uow) : IAuctionRepository
 {
@@ -87,4 +88,3 @@ public class AuctionRepository(UnitOfWork uow) : IAuctionRepository
         );
     }
 }
->>>>>>> boss
