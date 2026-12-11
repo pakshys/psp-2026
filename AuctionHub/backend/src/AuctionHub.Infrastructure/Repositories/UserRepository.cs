@@ -98,15 +98,17 @@ public class UserRepository(NpgsqlDataSource db) : IUserRepository
         return rowsAffected == 1;
     }
 
-    public async Task<IEnumerable<User>> GetAllAsync()
+    public async Task<List<User>> GetAllAsync()
     {
         await using var connection = await db.OpenConnectionAsync();
 
-        return await connection.QueryAsync<User>(
+        var result = await connection.QueryAsync<User>(
             """
             SELECT id, email, display_name, password_hash, role, blocked_at, created_at
             FROM users
             """
         );
+
+        return result.ToList();
     }
 }
