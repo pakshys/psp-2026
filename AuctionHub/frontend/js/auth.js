@@ -1,57 +1,52 @@
 let currentUser = null;
 
-function getRoute(target) {
-  const inPagesFolder = window.location.pathname.includes('/pages/');
-
-  if (target === 'index.html') {
-    return inPagesFolder ? '../index.html' : 'index.html';
-  }
-  if (inPagesFolder) {
-    return target;
-  }
-  return 'pages/' + target;
-}
-
 async function loadCurrentSession() {
   try {
     const sessionData = await apiRequest('/auth/session');
     currentUser = sessionData.user;
     sessionStorage.setItem('csrfToken', sessionData.csrfToken);
   } catch (err) {
-    currentUser = null;
-    sessionStorage.removeItem('csrfToken');
+    if (err?.status === 401 || err?.code === 'UNAUTHENTICATED' || err?.code === 'ACCOUNT_BLOCKED') {
+      currentUser = null;
+      sessionStorage.removeItem('csrfToken');
+    }
   }
 }
 
 function buildNavLinks(activePage) {
-  let links = `<a href="${getRoute('index.html')}" class="${activePage === 'browse' ? 'active' : ''}">Browse</a>`;
+  const items = [
+    { page: 'browse', href: '/index.html', label: 'Browse' }
+  ];
 
-  if (!currentUser) {
-    return links;
+  if (currentUser) {
+    items.push(
+      { page: 'activity', href: '/pages/activity.html', label: 'My Activity' },
+      { page: 'create', href: '/pages/create.html', label: 'New Auction' },
+      { page: 'inbox', href: '/pages/inbox.html', label: 'Inbox <span id="nav-unread"></span>' },
+      { page: 'account', href: '/pages/account.html', label: 'Account' }
+    );
+
+    if (currentUser.role === 'ADMIN') {
+      items.push({ page: 'admin', href: '/pages/admin.html', label: 'Administration' });
+    }
   }
 
-  links += `
-    <a href="${getRoute('activity.html')}" class="${activePage === 'activity' ? 'active' : ''}">My Activity</a>
-    <a href="${getRoute('create.html')}" class="${activePage === 'create' ? 'active' : ''}">New Auction</a>
-    <a href="${getRoute('inbox.html')}" class="${activePage === 'inbox' ? 'active' : ''}">Inbox <span id="nav-unread"></span></a>
-    <a href="${getRoute('account.html')}" class="${activePage === 'account' ? 'active' : ''}">Account</a>
-  `;
-
-  if (currentUser.role === 'ADMIN') {
-    links += `<a href="${getRoute('admin.html')}" class="${activePage === 'admin' ? 'active' : ''}">Administration</a>`;
-  }
-
-  return links;
+  return items
+    .map((item) => {
+      const activeClass = activePage === item.page ? ' class="active"' : '';
+      return `<a href="${item.href}"${activeClass}>${item.label}</a>`;
+    })
+    .join('');
 }
 
 function buildRightNavSection(activePage) {
   if (!currentUser) {
-    const activeClass = activePage === 'login' ? 'active' : '';
-    return `<a href="${getRoute('login.html')}" class="${activeClass}">Sign in / Register</a>`;
+    const activeClass = activePage === 'login' ? ' class="active"' : '';
+    return `<a href="/pages/login.html"${activeClass}>Sign in / Register</a>`;
   }
 
   return `
-    <span class="nav-user-label">${currentUser.displayName}</span>
+    <span class="nav-user-label">${escapeHtml(currentUser.displayName)}</span>
     <a href="#" id="logout-btn">Sign out</a>
   `;
 }
@@ -63,8 +58,9 @@ async function handleSignOut(event) {
   } catch (err) {
     // Continue sign-out redirect even if session already expired
   }
+  currentUser = null;
   sessionStorage.removeItem('csrfToken');
-  window.location.href = getRoute('index.html');
+  window.location.href = '/index.html';
 }
 
 async function updateUnreadCount() {
@@ -87,19 +83,26 @@ async function initNavigation(activePage) {
     return;
   }
 
-  const leftLinks = buildNavLinks(activePage);
-  const rightLinks = buildRightNavSection(activePage);
-
   nav.innerHTML = `
     <div>
       <span class="cds-brand">AUCTIONHUB</span>
-      ${leftLinks}
+      ${buildNavLinks(activePage)}
     </div>
-    <div>${rightLinks}</div>
+    <div>${buildRightNavSection(activePage)}</div>
   `;
 
   if (currentUser) {
     document.getElementById('logout-btn').addEventListener('click', handleSignOut);
     await updateUnreadCount();
   }
+}
+
+async function requireLogin(activePage) {
+  await initNavigation(activePage);
+  if (!currentUser) {
+    const back = window.location.pathname.split('/').pop() + window.location.search;
+    window.location.href = '/pages/login.html?return=' + encodeURIComponent(back);
+    return false;
+  }
+  return true;
 }
