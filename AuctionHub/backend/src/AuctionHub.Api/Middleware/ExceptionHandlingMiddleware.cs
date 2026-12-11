@@ -17,7 +17,7 @@ public sealed class ExceptionHandlingMiddleware(
         {
             logger.LogWarning("{Code}: {Message}", ex.Code, ex.Message);
 
-            // Section 16.3: validation details are a map of field names under "fields".
+            // Validation details are a map of field names under "fields".
             object? details = ex.Code == ErrorCodes.ValidationError
                 ? new { fields = ex.Details }
                 : ex.Details;
