@@ -25,6 +25,10 @@ builder.Services.AddSingleton(dataSource);
 builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddHostedService<Scheduler>();
 
+builder.Services.AddSingleton<IAuctionPolicy, AscendingPolicy>();
+builder.Services.AddSingleton<IAuctionPolicy, DescendingPolicy>();
+builder.Services.AddSingleton<IAuctionPolicy, SealedPolicy>();
+
 var host = builder.Build();
 host.Run();
 
