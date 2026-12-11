@@ -11,6 +11,7 @@ using AuctionHub.Infrastructure.Utilities;
 using Dapper;
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
+using AuctionHub.Infrastructure.HealthChecks;
 using AuctionHub.Api.Middleware;
 using System.Text.Json.Serialization;
 
@@ -51,6 +52,8 @@ builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddHealthChecks().AddCheck<HealthCheck>("database");
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
