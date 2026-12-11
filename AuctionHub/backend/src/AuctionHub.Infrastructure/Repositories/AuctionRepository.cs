@@ -25,6 +25,32 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
         return await uow.Connection.QuerySingleOrDefaultAsync<AuctionSnapshot>(command);
     }
 
+    public async Task<Auction?> GetAuctionForUpdateAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT id, seller_id, title, description, category, type, state,
+                start_at, end_at, revision, offer_sequence, highest_offer_id,
+                created_at, updated_at, ended_at, cancelled_at, cancelled_by, cancellation_reason
+            FROM auctions
+            WHERE id = @AuctionId
+            FOR UPDATE
+            """,
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+
+        Auction? auction = await uow.Connection.QuerySingleOrDefaultAsync<Auction>(command);
+
+        if (auction is null)
+        {
+            return null;
+        }
+        
+        AuctionPriceConfig? config = await GetPriceConfigAsync(auction.Id, ct);
+        auction.PriceConfig = config ?? new AuctionPriceConfig{AuctionId = auction.Id};
+        
+        return auction;
+    }
+
     public async Task<AuctionPriceConfig?> GetPriceConfigAsync(Guid auctionId, CancellationToken ct)
     {
         var command = new CommandDefinition(

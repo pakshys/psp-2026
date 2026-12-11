@@ -1,5 +1,6 @@
 // Section 4.2, 4.3, 6.1, 7.3, 5.2
 
+using AuctionHub.Application.Errors;
 using AuctionHub.Application.Interfaces;
 
 namespace AuctionHub.Application.Services;
@@ -24,6 +25,25 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions)
         auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now);
         await auctions.InsertAsync(auction);
         await uow.CommitAsync(ct);
+        return auction;
+    }
+
+    private async Task<Auction> LoadOwnedForUpdateAsync(Guid auctionId, Guid userId, CancellationToken ct)
+    {
+        Auction? auction = await auctions.GetAuctionForUpdateAsync(auctionId, ct);
+
+        if (auction is null)
+        {
+            throw new NotFoundException();
+        }
+        if (auction.SellerId != userId && auction.State == AuctionState.DRAFT)
+        {
+            throw new NotFoundException();
+        }
+        if (auction.SellerId != userId)
+        {
+            throw new ForbiddenException();
+        }
         return auction;
     }
 
