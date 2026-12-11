@@ -39,16 +39,7 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
         return await uow.Connection.QuerySingleOrDefaultAsync<AuctionPriceConfig>(command);
     }
-}
-using AuctionHub.Application.Interfaces;
-using AuctionHub.Infrastructure.Persistence;
-using Dapper;
 
-namespace AuctionHub.Infrastructure.Repositories;
-
-
-public class AuctionRepository(UnitOfWork uow) : IAuctionRepository
-{
     public async Task InsertAsync(Auction auction)
     {
         await uow.Connection.ExecuteAsync(

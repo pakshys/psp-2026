@@ -99,7 +99,7 @@ public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserReposito
         return rowsAffected == 1;
     }
 
-    public async Task<List<User>> GetAllAsync()
+    public async Task<IEnumerable<User>> GetAllAsync()
     {
         await using var connection = await db.OpenConnectionAsync();
 
