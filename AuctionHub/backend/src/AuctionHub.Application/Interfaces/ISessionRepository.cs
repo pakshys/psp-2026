@@ -6,7 +6,9 @@ public interface ISessionRepository
 {
     Task InsertAsync(Session session);
     Task<Session?> GetByTokenHashAsync(string tokenHash);
-    Task<IEnumerable<Session>> GetAllActiveByUserIdAsync(Guid userId, DateTimeOffset now);
+    Task<List<Session>> GetAllActiveByUserIdAsync(Guid userId, DateTimeOffset now);
     Task<bool> RevokeAsync(Guid sessionId, Guid userId, DateTimeOffset now);
     Task<int> RevokeAllAsync(Guid userId, DateTimeOffset now);
+    Task<bool> UpdateCsrfTokenHashAsync(Guid sessionId, string newHash);
+    Task<Session?> GetByIdAsync(Guid sessionId);
 }
