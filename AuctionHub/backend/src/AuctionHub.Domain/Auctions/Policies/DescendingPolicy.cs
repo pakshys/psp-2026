@@ -1,6 +1,4 @@
 // Policy, Section 5.2
-
-
 public class DescendingPolicy : IAuctionPolicy
 {
     public AuctionType Type => AuctionType.DESCENDING;
@@ -53,6 +51,10 @@ public class DescendingPolicy : IAuctionPolicy
             if (secondsToFloor >= (endAt - startAt).TotalSeconds)
                 errors.Add(AuctionError.Validation("floor price must be reached before the auction ends"));
         }
+
+        // Fields of other auction types must stay empty
+        PriceConfigChecks.RejectIfSet(config.IncrementCents, "increment", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.MinimumOfferCents, "minimum offer", Type, errors);
 
         return errors;
     }

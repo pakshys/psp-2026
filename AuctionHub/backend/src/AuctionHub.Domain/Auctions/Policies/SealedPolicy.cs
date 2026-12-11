@@ -18,6 +18,13 @@ public class SealedPolicy : IAuctionPolicy
             errors.Add(AuctionError.Validation($"minimum offer must be between 1 and {AuctionLimits.MaxPriceCents}"));
         }
 
+        // Fields of other auction types must stay empty
+        PriceConfigChecks.RejectIfSet(config.StartingPriceCents, "starting price", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.IncrementCents, "increment", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.FloorPriceCents, "floor price", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.DecrementCents, "decrement", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.StepSeconds, "step seconds", Type, errors);
+
         return errors;
     }
 

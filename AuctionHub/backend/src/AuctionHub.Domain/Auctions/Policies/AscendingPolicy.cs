@@ -27,6 +27,12 @@ public class AscendingPolicy : IAuctionPolicy
             errors.Add(AuctionError.Validation($"minimum increment must be between 1 and {AuctionLimits.MaxPriceCents}"));
         }
 
+        // Fields of other auction types must stay empty
+        PriceConfigChecks.RejectIfSet(config.FloorPriceCents, "floor price", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.DecrementCents, "decrement", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.StepSeconds, "step seconds", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.MinimumOfferCents, "minimum offer", Type, errors);
+
         return errors;
 
     }

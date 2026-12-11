@@ -26,9 +26,9 @@ CREATE TYPE category AS ENUM ('COLLECTIBLES', 'VEHICLES', 'ELECTRONICS', 'HOME',
 CREATE TABLE auctions (
     id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     seller_id           uuid         NOT NULL REFERENCES users (id),
-    title               varchar(120) NOT NULL,
-    description         text         NOT NULL,
-    category            category     NOT NULL,
+    title               varchar(120),
+    description         text,
+    category            category,
     type                type         NOT NULL,
     state               state        NOT NULL,
     start_at            timestamptz,
@@ -180,7 +180,7 @@ CREATE TYPE reminder_kind AS ENUM ('STARTING_SOON', 'ENDING_SOON');
 CREATE TABLE reminder_markers (
     auction_id uuid          NOT NULL REFERENCES auctions (id),
     kind       reminder_kind NOT NULL,
-    event_id   uuid          NOT NULL REFERENCES outbox_events (id),
+    event_id   uuid          NOT NULL UNIQUE REFERENCES outbox_events (id),
     PRIMARY KEY (auction_id, kind)
 );
 

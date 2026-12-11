@@ -4,5 +4,5 @@ public enum AuctionState
     SCHEDULED,
     ACTIVE,
     ENDED,
-    CANCELLED,
+    CANCELLED
 }

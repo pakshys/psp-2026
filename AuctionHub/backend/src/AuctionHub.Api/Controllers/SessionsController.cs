@@ -9,7 +9,7 @@ namespace AuctionHub.Api.Controllers;
 public class SessionsController(IIdentityService identity) : ControllerBase
 {
     [HttpGet]
-    public Task<ActionResult<IReadOnlyList<SessionResponse>>> ListSessions(CancellationToken ct)
+    public Task<ActionResult<SessionList>> ListSessions(CancellationToken ct)
     {
         throw new NotImplementedException();
     }
@@ -20,6 +20,3 @@ public class SessionsController(IIdentityService identity) : ControllerBase
         throw new NotImplementedException();
     }
 }
-
-public record SessionList;
-public record SessionDto;
