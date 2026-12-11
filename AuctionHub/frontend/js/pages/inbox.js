@@ -1,7 +1,7 @@
 let unreadOnly = false;
 
 function renderNotificationCard(notif) {
-  const borderColor = notif.readAt ? '#8d8d8d' : '#0f62fe';
+  const stateClass = notif.readAt ? 'notif-card-read' : 'notif-card-unread';
   let markReadButton = '';
 
   if (!notif.readAt) {
@@ -9,12 +9,12 @@ function renderNotificationCard(notif) {
   }
 
   return `
-    <div class="tile" style="border-left: 4px solid ${borderColor};">
-      <div style="display:flex; justify-content:space-between;">
+    <div class="tile notif-card ${stateClass}">
+      <div class="notif-card-header">
         <strong>${notif.title}</strong>
-        <span style="font-size:12px; color:#525252;">${formatTime(notif.createdAt)}</span>
+        <span class="notif-card-time">${formatTime(notif.createdAt)}</span>
       </div>
-      <p style="margin:8px 0;">${notif.body}</p>
+      <p class="notif-card-body">${notif.body}</p>
       <button class="btn btn-primary open-notif-btn" data-id="${notif.id}" data-auction-id="${notif.auctionId}">Open Auction</button>
       ${markReadButton}
     </div>

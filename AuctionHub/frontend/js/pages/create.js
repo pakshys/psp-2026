@@ -21,11 +21,11 @@ function renderDraftImages() {
   let html = '';
   for (const img of currentImages) {
     const removeBtn = img.id
-      ? `<button class="btn btn-danger remove-img-btn" data-id="${img.id}" style="margin-top:4px; width:100%;">Remove</button>`
+      ? `<button class="btn btn-danger btn-full btn-upload remove-img-btn" data-id="${img.id}">Remove</button>`
       : '';
     html += `
-      <div style="width:140px;">
-        <img src="${img.url}" alt="Draft image" style="width:140px; height:100px; object-fit:cover; border-radius:4px;">
+      <div class="draft-image-card">
+        <img src="${img.url}" alt="Draft image" class="draft-image-thumb">
         ${removeBtn}
       </div>
     `;

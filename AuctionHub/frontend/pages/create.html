@@ -8,7 +8,7 @@
 <body>
   <header id="navbar" class="cds-header"></header>
 
-  <main class="container" style="max-width: 720px;">
+  <main class="container container-medium">
     <h1>Create / Edit Auction Draft</h1>
     <div id="msg-box" class="notification-banner hidden"></div>
 
@@ -57,49 +57,49 @@
 
       <div id="pricing-ascending" class="grid-2">
         <div class="form-group">
-          <label>Starting Price (EUR)</label>
+          <label for="asc-start">Starting Price (EUR)</label>
           <input type="number" id="asc-start" step="0.01">
         </div>
         <div class="form-group">
-          <label>Minimum Increment (EUR)</label>
+          <label for="asc-inc">Minimum Increment (EUR)</label>
           <input type="number" id="asc-inc" step="0.01">
         </div>
       </div>
 
       <div id="pricing-descending" class="grid-2 hidden">
         <div class="form-group">
-          <label>Starting Price (EUR)</label>
+          <label for="desc-start">Starting Price (EUR)</label>
           <input type="number" id="desc-start" step="0.01">
         </div>
         <div class="form-group">
-          <label>Floor Price (EUR)</label>
+          <label for="desc-floor">Floor Price (EUR)</label>
           <input type="number" id="desc-floor" step="0.01">
         </div>
         <div class="form-group">
-          <label>Price Decrement (EUR)</label>
+          <label for="desc-dec">Price Decrement (EUR)</label>
           <input type="number" id="desc-dec" step="0.01">
         </div>
         <div class="form-group">
-          <label>Step Interval (Seconds, 10–86400)</label>
+          <label for="desc-step">Step Interval (Seconds, 10–86400)</label>
           <input type="number" id="desc-step" min="10" max="86400">
         </div>
       </div>
 
       <div id="pricing-sealed" class="hidden">
         <div class="form-group">
-          <label>Minimum Sealed Offer (EUR)</label>
+          <label for="seal-min">Minimum Sealed Offer (EUR)</label>
           <input type="number" id="seal-min" step="0.01">
         </div>
       </div>
 
-      <div class="form-group" style="margin-top:16px;">
+      <div class="form-group form-group-spaced">
         <label for="image-file">Upload Image (JPEG, PNG, WebP — max 5 MiB)</label>
         <input type="file" id="image-file" accept="image/jpeg,image/png,image/webp">
-        <button id="upload-img-btn" class="btn btn-secondary" style="margin-top:8px;">Upload Image</button>
-        <div id="draft-images" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;"></div>
+        <button id="upload-img-btn" class="btn btn-secondary btn-upload">Upload Image</button>
+        <div id="draft-images" class="draft-images-list"></div>
       </div>
 
-      <div style="display:flex; gap:12px; margin-top:20px; flex-wrap:wrap;">
+      <div class="button-row-spaced">
         <button id="save-btn" class="btn btn-secondary">Save Draft</button>
         <button id="publish-btn" class="btn btn-primary">Publish Auction</button>
         <button id="delete-btn" class="btn btn-danger hidden">Delete Draft</button>

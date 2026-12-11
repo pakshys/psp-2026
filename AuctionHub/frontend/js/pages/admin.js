@@ -59,8 +59,8 @@ function renderAuditRow(entry) {
   return `
     <tr>
       <td><strong>${entry.action}</strong></td>
-      <td style="font-size:12px;">${actor}</td>
-      <td style="font-size:12px;">${target}</td>
+      <td class="audit-id-cell">${actor}</td>
+      <td class="audit-id-cell">${target}</td>
       <td>${reason}</td>
       <td>${formatTime(entry.createdAt)}</td>
     </tr>

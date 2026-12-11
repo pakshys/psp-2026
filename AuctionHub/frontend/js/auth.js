@@ -51,7 +51,7 @@ function buildRightNavSection(activePage) {
   }
 
   return `
-    <span style="margin-right:12px; font-size:12px;">${currentUser.displayName}</span>
+    <span class="nav-user-label">${currentUser.displayName}</span>
     <a href="#" id="logout-btn">Sign out</a>
   `;
 }
@@ -91,11 +91,11 @@ async function initNavigation(activePage) {
   const rightLinks = buildRightNavSection(activePage);
 
   nav.innerHTML = `
-    <div style="display:flex; align-items:center;">
+    <div>
       <span class="cds-brand">AUCTIONHUB</span>
       ${leftLinks}
     </div>
-    <div style="display:flex; align-items:center;">${rightLinks}</div>
+    <div>${rightLinks}</div>
   `;
 
   if (currentUser) {

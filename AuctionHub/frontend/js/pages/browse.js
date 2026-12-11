@@ -40,21 +40,21 @@ function renderAuctionCard(item) {
   let imageHtml = '';
 
   if (images.length > 0) {
-    imageHtml = `<img src="${images[0].url}" alt="${item.title}" style="width:100%; height:160px; object-fit:cover; border-radius:4px; margin-bottom:12px;">`;
+    imageHtml = `<img src="${images[0].url}" alt="${item.title}" class="auction-gallery-img">`;
   }
 
   return `
     <div class="tile">
       ${imageHtml}
-      <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+      <div class="card-header-row">
         <span class="tag">${item.type}</span>
         <span class="tag ${stateClass}">${item.state}</span>
       </div>
       <h3>${item.title}</h3>
-      <p style="color:#525252; font-size:12px; margin-bottom:12px;">${item.category}</p>
-      <p><strong>Price:</strong> ${priceText}</p>
-      <p style="font-size:12px; margin-bottom:16px;">Ends: ${formatTime(item.endAt)}</p>
-      <a href="pages/auction.html?id=${item.id}" class="btn btn-primary" style="width:100%;">Open Auction</a>
+      <p class="card-category">${item.category}</p>
+      <p class="card-price"><strong>Price:</strong> ${priceText}</p>
+      <p class="card-ends">Ends: ${formatTime(item.endAt)}</p>
+      <a href="pages/auction.html?id=${item.id}" class="btn btn-primary btn-full">Open Auction</a>
     </div>
   `;
 }
