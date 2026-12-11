@@ -1,1 +1,30 @@
 // Section 4.2, 4.3, 6.1, 7.3, 5.2
+
+using AuctionHub.Application.Interfaces;
+
+namespace AuctionHub.Application.Services;
+
+public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions)
+{
+    public async Task<Auction> CreateDraftAsync
+    (
+        Guid sellerId,
+        AuctionType type,
+        string? title,
+        string? description,
+        AuctionCategory? category,
+        DateTimeOffset? startAt,
+        DateTimeOffset? endAt,
+        AuctionPriceConfig pricing,
+        CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+        var now = await uow.GetDbTimeAsync(ct);
+        Auction auction = Auction.CreateDraft(sellerId, type, now);
+        auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now);
+        await auctions.InsertAsync(auction);
+        await uow.CommitAsync(ct);
+        return auction;
+    }
+
+}

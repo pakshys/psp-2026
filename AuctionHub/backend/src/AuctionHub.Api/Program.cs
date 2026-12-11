@@ -1,4 +1,5 @@
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Services;
 using AuctionHub.Infrastructure.Persistence;
 using AuctionHub.Infrastructure.Repositories;
 using AuctionHub.Infrastructure.Utilities;
@@ -18,6 +19,8 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISessionRepository, SessionRepository>();
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenGenerator, TokenGenerator>();
+builder.Services.AddScoped<IAuctionRepository, AuctionRepository>();
+builder.Services.AddScoped<AuctionService>();
 builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
 builder.Services.AddControllers();
