@@ -12,11 +12,11 @@ function connectRealtime(auctionIds, onUpdateCallback) {
   }
 
   let query = '';
-  if (auctionIds.length > 0) {
-    query = '?auctionIds=' + auctionIds.join(',');
+  if (Array.isArray(auctionIds) && auctionIds.length > 0) {
+    query = '?auctionIds=' + encodeURIComponent(auctionIds.join(','));
   }
 
-  const source = new EventSource('/api/v1/events' + query);
+  const source = new EventSource(`${API_BASE}/events${query}`);
 
   source.addEventListener('auction.updated', () => {
     if (onUpdateCallback) {
@@ -26,9 +26,6 @@ function connectRealtime(auctionIds, onUpdateCallback) {
 
   source.addEventListener('inbox.updated', () => {
     updateUnreadCount();
-    if (onUpdateCallback) {
-      onUpdateCallback();
-    }
   });
 
   source.addEventListener('sync.required', () => {
