@@ -1,11 +1,16 @@
+using AuctionHub.Application.Errors;
+using AuctionHub.Application.Identity;
 using AuctionHub.Api;
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Services;
 using AuctionHub.Domain.Accounts;
 using Microsoft.AspNetCore.Mvc;
 using AuctionHub.Infrastructure.Persistence;
 using AuctionHub.Infrastructure.Repositories;
 using AuctionHub.Infrastructure.Utilities;
 using Dapper;
+using Microsoft.AspNetCore.Http.Features;
+using Npgsql;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -37,6 +42,11 @@ builder.Services.AddScoped<IAuctionTransitions, AuctionTransitions>();
 builder.Services.AddScoped<IOfferRepository, OfferRepository>();
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenGenerator, TokenGenerator>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<IAuctionRepository, AuctionRepository>();
+builder.Services.AddScoped<IdentityService>();
+builder.Services.AddScoped<AuctionService>();
 builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
 builder.Services.AddControllers();

@@ -1,4 +1,4 @@
-namespace AuctionHub.Api;
+namespace AuctionHub.Api.Contracts.Notifications;
 
 public record NotificationList
 {
