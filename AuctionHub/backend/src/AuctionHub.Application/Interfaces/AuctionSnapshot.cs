@@ -1,6 +1,6 @@
 namespace AuctionHub.Application.Interfaces;
 
-public sealed record AuctionSnapshot(
+public sealed record LegacyAuctionSnapshot(
     Guid Id,
     Guid SellerId,
     AuctionType Type,

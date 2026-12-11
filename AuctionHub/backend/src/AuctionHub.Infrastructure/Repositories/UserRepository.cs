@@ -119,7 +119,7 @@ public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserReposito
                 SELECT id, blocked_at
                 FROM users
                 WHERE id = @UserId
-                FOR UPDATE
+                FOR SHARE
             )
             SELECT
                 EXISTS (SELECT 1 FROM locked) AS found,

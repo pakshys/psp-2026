@@ -1,3 +1,5 @@
+using AuctionHub.Application.Models;
+
 namespace AuctionHub.Application.Interfaces;
 
 public interface IAuctionTransitions

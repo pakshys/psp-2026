@@ -51,8 +51,12 @@ public class UnitOfWork(NpgsqlDataSource db) : IUnitOfWork, IAsyncDisposable
         {
             throw new InvalidOperationException("The transaction is not active");
         }
-        var time = await connection.ExecuteScalarAsync<DateTime>("SELECT clock_timestamp()", transaction: transaction);
-        return new DateTimeOffset(time, TimeSpan.Zero);
+
+        var command = new CommandDefinition(
+            "SELECT clock_timestamp()",
+            transaction: transaction,
+            cancellationToken: ct);
+        return await connection.QuerySingleAsync<DateTimeOffset>(command);
     }
     public NpgsqlConnection Connection =>
         connection ?? throw new InvalidOperationException("The connection is not established");

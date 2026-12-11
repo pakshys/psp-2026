@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Models;
 
 namespace AuctionHub.Application.Services;
 
@@ -49,7 +50,8 @@ public sealed class OfferService(
         var locked = await auctions.GetForUpdateAsync(auctionId, ct);
         if (locked is null)
         {
-            return OfferCommandResult.Rejected(404, "NOT_FOUND", "Auction not found.", DateTimeOffset.UtcNow);
+            var decisionTime = await uow.GetDbTimeAsync(ct);
+            return OfferCommandResult.Rejected(404, "NOT_FOUND", "Auction not found.", decisionTime);
         }
 
         var now = await uow.GetDbTimeAsync(ct);
