@@ -34,6 +34,7 @@ function buildNavLinks(activePage) {
     <a href="${getRoute('activity.html')}" class="${activePage === 'activity' ? 'active' : ''}">My Activity</a>
     <a href="${getRoute('create.html')}" class="${activePage === 'create' ? 'active' : ''}">New Auction</a>
     <a href="${getRoute('inbox.html')}" class="${activePage === 'inbox' ? 'active' : ''}">Inbox <span id="nav-unread"></span></a>
+    <a href="${getRoute('account.html')}" class="${activePage === 'account' ? 'active' : ''}">Account</a>
   `;
 
   if (currentUser.role === 'ADMIN') {
@@ -57,7 +58,11 @@ function buildRightNavSection(activePage) {
 
 async function handleSignOut(event) {
   event.preventDefault();
-  await apiRequest('/auth/session', { method: 'DELETE' });
+  try {
+    await apiRequest('/auth/session', { method: 'DELETE' });
+  } catch (err) {
+    // Continue sign-out redirect even if session already expired
+  }
   sessionStorage.removeItem('csrfToken');
   window.location.href = getRoute('index.html');
 }

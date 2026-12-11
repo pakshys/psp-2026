@@ -36,9 +36,16 @@ function getPriceLabel(item) {
 function renderAuctionCard(item) {
   const stateClass = 'tag-' + item.state.toLowerCase();
   const priceText = getPriceLabel(item);
+  const images = getImageItems(item.images);
+  let imageHtml = '';
+
+  if (images.length > 0) {
+    imageHtml = `<img src="${images[0].url}" alt="${item.title}" style="width:100%; height:160px; object-fit:cover; border-radius:4px; margin-bottom:12px;">`;
+  }
 
   return `
     <div class="tile">
+      ${imageHtml}
       <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
         <span class="tag">${item.type}</span>
         <span class="tag ${stateClass}">${item.state}</span>

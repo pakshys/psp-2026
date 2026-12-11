@@ -47,7 +47,7 @@ async function startPage() {
   setupPageEvents();
   await initNavigation('activity');
   if (!currentUser) {
-    window.location.href = 'login.html';
+    window.location.href = 'login.html?return=activity.html';
     return;
   }
   await loadScope(currentScope);

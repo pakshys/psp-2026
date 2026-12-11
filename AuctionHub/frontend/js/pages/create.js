@@ -1,9 +1,36 @@
 let draftId = new URLSearchParams(window.location.search).get('id');
+let currentImages = [];
 
 function showMessage(text, isError = false) {
   const msgBox = document.getElementById('msg-box');
   msgBox.textContent = text;
   msgBox.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
+}
+
+function renderDraftImages() {
+  const container = document.getElementById('draft-images');
+  if (!container) {
+    return;
+  }
+
+  if (currentImages.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  for (const img of currentImages) {
+    const removeBtn = img.id
+      ? `<button class="btn btn-danger remove-img-btn" data-id="${img.id}" style="margin-top:4px; width:100%;">Remove</button>`
+      : '';
+    html += `
+      <div style="width:140px;">
+        <img src="${img.url}" alt="Draft image" style="width:140px; height:100px; object-fit:cover; border-radius:4px;">
+        ${removeBtn}
+      </div>
+    `;
+  }
+  container.innerHTML = html;
 }
 
 function fillPricingForm(draft) {
@@ -47,6 +74,9 @@ function populateDraftFields(draft) {
   if (draft.category) {
     document.getElementById('category').value = draft.category;
   }
+
+  currentImages = getImageItems(draft.images);
+  renderDraftImages();
 
   togglePricingFields();
   fillPricingForm(draft);
@@ -116,14 +146,22 @@ function buildDraftPayload(includeType) {
   return body;
 }
 
+async function ensureDraftExists() {
+  if (draftId) {
+    return true;
+  }
+  const payload = buildDraftPayload(true);
+  const created = await apiRequest('/auctions', { method: 'POST', body: payload });
+  draftId = created.id;
+  document.getElementById('type').disabled = true;
+  document.getElementById('delete-btn').classList.remove('hidden');
+  return true;
+}
+
 async function saveDraft() {
   try {
     if (!draftId) {
-      const payload = buildDraftPayload(true);
-      const created = await apiRequest('/auctions', { method: 'POST', body: payload });
-      draftId = created.id;
-      document.getElementById('type').disabled = true;
-      document.getElementById('delete-btn').classList.remove('hidden');
+      await ensureDraftExists();
     } else {
       const payload = buildDraftPayload(false);
       await apiRequest(`/auctions/${draftId}`, { method: 'PATCH', body: payload });
@@ -133,6 +171,63 @@ async function saveDraft() {
   } catch (err) {
     showMessage(err.message || 'Validation error', true);
     return false;
+  }
+}
+
+async function uploadImage() {
+  const fileInput = document.getElementById('image-file');
+  const file = fileInput.files && fileInput.files[0];
+  if (!file) {
+    showMessage('Choose an image file first.', true);
+    return;
+  }
+
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  if (!allowedTypes.includes(file.type)) {
+    showMessage('Only JPEG, PNG, or WebP images are allowed.', true);
+    return;
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    showMessage('Image must be 5 MiB or smaller.', true);
+    return;
+  }
+
+  try {
+    await ensureDraftExists();
+    const formData = new FormData();
+    formData.append('file', file);
+    const uploaded = await apiRequest(`/auctions/${draftId}/images`, {
+      method: 'POST',
+      body: formData
+    });
+    currentImages.push({ id: uploaded.id || '', url: uploaded.url });
+    renderDraftImages();
+    fileInput.value = '';
+    showMessage('Image uploaded.');
+  } catch (err) {
+    showMessage(err.message || 'Image upload failed.', true);
+  }
+}
+
+async function removeImage(imageId) {
+  if (!draftId || !imageId) {
+    return;
+  }
+  try {
+    await apiRequest(`/auctions/${draftId}/images/${imageId}`, { method: 'DELETE' });
+    currentImages = currentImages.filter(img => img.id !== imageId);
+    renderDraftImages();
+    showMessage('Image removed.');
+  } catch (err) {
+    showMessage(err.message || 'Could not remove image.', true);
+  }
+}
+
+function handleDraftImagesClick(event) {
+  const btn = event.target.closest('.remove-img-btn');
+  if (btn) {
+    removeImage(btn.dataset.id);
   }
 }
 
@@ -165,6 +260,8 @@ async function deleteDraft() {
 
 function setupPageEvents() {
   document.getElementById('type').addEventListener('change', togglePricingFields);
+  document.getElementById('upload-img-btn').addEventListener('click', uploadImage);
+  document.getElementById('draft-images').addEventListener('click', handleDraftImagesClick);
   document.getElementById('save-btn').addEventListener('click', saveDraft);
   document.getElementById('publish-btn').addEventListener('click', publishDraft);
   document.getElementById('delete-btn').addEventListener('click', deleteDraft);
@@ -174,7 +271,7 @@ async function startPage() {
   setupPageEvents();
   await initNavigation('create');
   if (!currentUser) {
-    window.location.href = 'login.html';
+    window.location.href = 'login.html?return=create.html';
     return;
   }
   await loadExistingDraft();

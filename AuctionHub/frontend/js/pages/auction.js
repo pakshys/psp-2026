@@ -1,6 +1,9 @@
 const auctionId = new URLSearchParams(window.location.search).get('id');
 let auction = null;
 let activeIdempotencyKey = null;
+let finalizingTimer = null;
+let galleryImages = [];
+let currentImageIndex = 0;
 
 function showBanner(message, isError = false) {
   const banner = document.getElementById('status-banner');
@@ -8,11 +11,106 @@ function showBanner(message, isError = false) {
   banner.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
 }
 
+function setActionButtonsDisabled(disabled) {
+  const ids = ['place-bid-btn', 'buy-now-btn', 'sealed-btn', 'watch-btn', 'cancel-btn'];
+  for (const id of ids) {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.disabled = disabled;
+    }
+  }
+}
+
 function isCurrentUserSeller() {
   if (!currentUser || !auction) {
     return false;
   }
   return currentUser.id === auction.seller.id;
+}
+
+function updateGalleryDisplay() {
+  const galleryEl = document.getElementById('auc-gallery');
+  const imgEl = document.getElementById('auc-gallery-img');
+  const counterEl = document.getElementById('auc-img-counter');
+  const prevBtn = document.getElementById('prev-img-btn');
+  const nextBtn = document.getElementById('next-img-btn');
+
+  if (!galleryEl || !imgEl) {
+    return;
+  }
+
+  if (galleryImages.length === 0) {
+    galleryEl.classList.add('hidden');
+    imgEl.removeAttribute('src');
+    return;
+  }
+
+  if (currentImageIndex < 0) {
+    currentImageIndex = 0;
+  }
+  if (currentImageIndex >= galleryImages.length) {
+    currentImageIndex = galleryImages.length - 1;
+  }
+
+  const activeImage = galleryImages[currentImageIndex];
+  galleryEl.classList.remove('hidden');
+  imgEl.src = activeImage.url;
+  imgEl.alt = auction && auction.title ? auction.title : 'Auction image';
+
+  if (counterEl) {
+    counterEl.textContent = `Image ${currentImageIndex + 1} of ${galleryImages.length}`;
+  }
+
+  const hasMultiple = galleryImages.length > 1;
+  if (prevBtn) {
+    prevBtn.disabled = !hasMultiple;
+  }
+  if (nextBtn) {
+    nextBtn.disabled = !hasMultiple;
+  }
+}
+
+function showPreviousImage() {
+  if (galleryImages.length <= 1) {
+    return;
+  }
+  currentImageIndex = (currentImageIndex - 1 + galleryImages.length) % galleryImages.length;
+  updateGalleryDisplay();
+}
+
+function showNextImage() {
+  if (galleryImages.length <= 1) {
+    return;
+  }
+  currentImageIndex = (currentImageIndex + 1) % galleryImages.length;
+  updateGalleryDisplay();
+}
+
+function renderAuctionImages() {
+  galleryImages = getImageItems(auction.images);
+  if (currentImageIndex >= galleryImages.length) {
+    currentImageIndex = 0;
+  }
+  updateGalleryDisplay();
+}
+
+function renderCountdown() {
+  const countdownEl = document.getElementById('auc-countdown');
+  if (!countdownEl) {
+    return;
+  }
+
+  if (auction.state === 'SCHEDULED') {
+    countdownEl.textContent = 'Starts in: ' + formatCountdown(auction.startAt, auction.serverTime);
+    return;
+  }
+
+  if (auction.state === 'ACTIVE') {
+    countdownEl.textContent = 'Ends in: ' + formatCountdown(auction.endAt, auction.serverTime);
+    return;
+  }
+
+  countdownEl.textContent = '';
 }
 
 function renderBasicInfo() {
@@ -25,6 +123,8 @@ function renderBasicInfo() {
   document.getElementById('auc-description').textContent = auction.description;
   document.getElementById('auc-start').textContent = formatTime(auction.startAt);
   document.getElementById('auc-end').textContent = formatTime(auction.endAt);
+  renderAuctionImages();
+  renderCountdown();
 }
 
 function renderSellerAndWatchControls() {
@@ -77,6 +177,8 @@ async function loadMyOffer() {
 
   if (myOffer && myOffer.offer) {
     infoEl.textContent = 'Your submitted offer: ' + formatEur(myOffer.offer.amountCents);
+  } else if (auction.type === 'SEALED') {
+    infoEl.textContent = 'No offer submitted';
   } else {
     infoEl.textContent = 'You have not submitted an offer.';
   }
@@ -96,9 +198,39 @@ async function loadBidHistory() {
   document.getElementById('history-body').innerHTML = rowsHtml;
 }
 
+function stopFinalizingPoll() {
+  if (finalizingTimer) {
+    clearInterval(finalizingTimer);
+    finalizingTimer = null;
+  }
+}
+
+function startFinalizingPoll() {
+  if (finalizingTimer) {
+    return;
+  }
+  finalizingTimer = setInterval(async () => {
+    try {
+      await loadAuctionDetail();
+    } catch (err) {
+      // Keep polling until settled
+    }
+  }, 3000);
+}
+
 async function loadResultAndContact() {
   const resultBox = document.getElementById('result-box');
   const summaryEl = document.getElementById('result-summary');
+
+  if (auction.state === 'FINALIZING') {
+    stopFinalizingPoll();
+    startFinalizingPoll();
+    resultBox.classList.remove('hidden');
+    summaryEl.textContent = 'Result pending';
+    return;
+  }
+
+  stopFinalizingPoll();
 
   if (auction.state === 'CANCELLED') {
     resultBox.classList.remove('hidden');
@@ -106,16 +238,32 @@ async function loadResultAndContact() {
     return;
   }
 
-  if (auction.state !== 'ENDED' || !auction.result) {
+  if (auction.state !== 'ENDED') {
+    return;
+  }
+
+  let resultData = auction.result;
+  if (!resultData) {
+    try {
+      const res = await apiRequest(`/auctions/${auctionId}/result`);
+      resultData = res ? res.result : null;
+    } catch (err) {
+      resultData = null;
+    }
+  }
+
+  if (!resultData) {
+    resultBox.classList.remove('hidden');
+    summaryEl.textContent = 'Result pending';
     return;
   }
 
   resultBox.classList.remove('hidden');
-  if (auction.result.outcome === 'SOLD') {
-    summaryEl.textContent = `SOLD for ${formatEur(auction.result.winningAmountCents)} at ${formatTime(auction.result.settledAt)}`;
+  if (resultData.outcome === 'SOLD') {
+    summaryEl.textContent = `SOLD for ${formatEur(resultData.winningAmountCents)} at ${formatTime(resultData.settledAt)}`;
     await loadCounterpartyContact();
   } else {
-    summaryEl.textContent = `UNSOLD (Settled at ${formatTime(auction.result.settledAt)})`;
+    summaryEl.textContent = `UNSOLD (Settled at ${formatTime(resultData.settledAt)})`;
   }
 }
 
@@ -128,7 +276,14 @@ async function loadCounterpartyContact() {
     document.getElementById('contact-box').classList.remove('hidden');
     document.getElementById('contact-details').textContent = `${contact.displayName} (${contact.email})`;
   } catch (err) {
+    // Only visible to seller or winner after SOLD
+  }
+}
 
+function updateLastRefresh() {
+  const el = document.getElementById('last-refresh');
+  if (el) {
+    el.textContent = 'Last refreshed: ' + formatTime(new Date().toISOString());
   }
 }
 
@@ -140,52 +295,83 @@ async function loadAuctionDetail() {
   await loadMyOffer();
   await loadBidHistory();
   await loadResultAndContact();
+  updateLastRefresh();
+}
+
+function ensureIdempotencyKey() {
+  if (!activeIdempotencyKey) {
+    activeIdempotencyKey = generateUUID();
+  }
+  return activeIdempotencyKey;
 }
 
 async function submitAscendingBid() {
   const euroValue = parseFloat(document.getElementById('bid-amount').value);
   const cents = Math.round(euroValue * 100);
-  if (!activeIdempotencyKey) {
-    activeIdempotencyKey = generateUUID();
-  }
+  const key = ensureIdempotencyKey();
 
+  setActionButtonsDisabled(true);
   try {
     await apiRequest(`/auctions/${auctionId}/offers`, {
       method: 'POST',
-      headers: { 'Idempotency-Key': activeIdempotencyKey },
+      headers: { 'Idempotency-Key': key },
       body: { amountCents: cents }
     });
     activeIdempotencyKey = null;
     showBanner('Bid accepted!');
     await loadAuctionDetail();
   } catch (err) {
-    activeIdempotencyKey = null;
-    showBanner(err.message, true);
+    showBanner(err.message + ' (You can retry with the same request ID.)', true);
+  } finally {
+    setActionButtonsDisabled(false);
   }
 }
 
 async function submitDescendingPurchase() {
-  const confirmed = confirm(`Confirm purchase at ${formatEur(auction.currentPriceCents)}?`);
+  const currentPrice = auction.currentPriceCents;
+  const confirmed = confirm(`Confirm purchase at ${formatEur(currentPrice)}?`);
   if (!confirmed) {
     return;
   }
-  if (!activeIdempotencyKey) {
-    activeIdempotencyKey = generateUUID();
-  }
+  const key = ensureIdempotencyKey();
 
+  setActionButtonsDisabled(true);
   try {
     await apiRequest(`/auctions/${auctionId}/purchase`, {
       method: 'POST',
-      headers: { 'Idempotency-Key': activeIdempotencyKey },
-      body: { expectedPriceCents: auction.currentPriceCents }
+      headers: { 'Idempotency-Key': key },
+      body: { expectedPriceCents: currentPrice }
     });
     activeIdempotencyKey = null;
     showBanner('Purchase successful! You won the auction.');
     await loadAuctionDetail();
   } catch (err) {
-    activeIdempotencyKey = null;
-    showBanner(err.message, true);
     await loadAuctionDetail();
+    if (err.code === 'PRICE_CHANGED') {
+      const updatedCents = err.details && typeof err.details.currentPriceCents === 'number'
+        ? err.details.currentPriceCents
+        : auction.currentPriceCents;
+      const retryConfirmed = confirm(`Price changed to ${formatEur(updatedCents)}. Confirm purchase at this new price?`);
+      if (retryConfirmed) {
+        try {
+          await apiRequest(`/auctions/${auctionId}/purchase`, {
+            method: 'POST',
+            headers: { 'Idempotency-Key': key },
+            body: { expectedPriceCents: updatedCents }
+          });
+          activeIdempotencyKey = null;
+          showBanner('Purchase successful! You won the auction.');
+          await loadAuctionDetail();
+          return;
+        } catch (secondErr) {
+          showBanner(secondErr.message, true);
+          return;
+        }
+      }
+    }
+    showBanner(err.message || 'Purchase could not be completed.', true);
+  } finally {
+    setActionButtonsDisabled(false);
   }
 }
 
@@ -196,29 +382,34 @@ async function submitSealedOffer() {
   if (!confirmed) {
     return;
   }
-  if (!activeIdempotencyKey) {
-    activeIdempotencyKey = generateUUID();
-  }
+  const key = ensureIdempotencyKey();
 
+  setActionButtonsDisabled(true);
   try {
     await apiRequest(`/auctions/${auctionId}/offers`, {
       method: 'POST',
-      headers: { 'Idempotency-Key': activeIdempotencyKey },
+      headers: { 'Idempotency-Key': key },
       body: { amountCents: cents }
     });
     activeIdempotencyKey = null;
     showBanner('Sealed offer recorded!');
     await loadAuctionDetail();
   } catch (err) {
-    activeIdempotencyKey = null;
-    showBanner(err.message, true);
+    showBanner(err.message + ' (You can retry with the same request ID.)', true);
+  } finally {
+    setActionButtonsDisabled(false);
   }
 }
 
 async function toggleWatch() {
   const method = auction.isWatching ? 'DELETE' : 'PUT';
-  await apiRequest(`/auctions/${auctionId}/watch`, { method });
-  await loadAuctionDetail();
+  setActionButtonsDisabled(true);
+  try {
+    await apiRequest(`/auctions/${auctionId}/watch`, { method });
+    await loadAuctionDetail();
+  } finally {
+    setActionButtonsDisabled(false);
+  }
 }
 
 async function cancelScheduledAuction() {
@@ -226,15 +417,20 @@ async function cancelScheduledAuction() {
   if (!reason) {
     return;
   }
+  setActionButtonsDisabled(true);
   try {
     await apiRequest(`/auctions/${auctionId}/cancel`, { method: 'POST', body: { reason } });
     await loadAuctionDetail();
   } catch (err) {
     showBanner(err.message, true);
+  } finally {
+    setActionButtonsDisabled(false);
   }
 }
 
 function setupPageEvents() {
+  document.getElementById('prev-img-btn').addEventListener('click', showPreviousImage);
+  document.getElementById('next-img-btn').addEventListener('click', showNextImage);
   document.getElementById('place-bid-btn').addEventListener('click', submitAscendingBid);
   document.getElementById('buy-now-btn').addEventListener('click', submitDescendingPurchase);
   document.getElementById('sealed-btn').addEventListener('click', submitSealedOffer);
