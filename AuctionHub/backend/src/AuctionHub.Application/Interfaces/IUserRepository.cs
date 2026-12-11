@@ -9,5 +9,6 @@ public interface IUserRepository
     Task<User?> GetByEmailAsync(string email);
     Task<bool> BlockAsync(Guid id, DateTimeOffset now);
     Task<bool> UnblockAsync(Guid id);
-    Task<List<User>> GetAllAsync();
+    Task<IEnumerable<User>> GetAllAsync();
+    Task<bool> LockForParticipationAsync(Guid userId, CancellationToken ct);
 }

@@ -1,12 +1,16 @@
 using AuctionHub.Application.Errors;
 using AuctionHub.Application.Identity;
+using AuctionHub.Api;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Application.Services;
+using AuctionHub.Domain.Accounts;
+using Microsoft.AspNetCore.Mvc;
 using AuctionHub.Infrastructure.Persistence;
 using AuctionHub.Infrastructure.Repositories;
 using AuctionHub.Infrastructure.Utilities;
 using Dapper;
 using Microsoft.AspNetCore.Http.Features;
+using Npgsql;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,10 +21,25 @@ var connectionString =
 DbSetup.Migrate(connectionString);
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
+var dataSourceBuilder = new NpgsqlDataSourceBuilder(connectionString);
+dataSourceBuilder.MapEnum<Role>("role", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<AuctionType>("type", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<AuctionState>("state", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<AuctionCategory>("category", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<OfferKind>("offer_kind", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<OutboxKind>("event_kind", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<AuctionOutcome>("outcome", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<NotificationType>("notification_type", new IdentityNameTranslator());
+var dataSource = dataSourceBuilder.Build();
+builder.Services.AddSingleton(dataSource);
+
 // Add services to the container.
-builder.Services.AddNpgsqlDataSource(connectionString);
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISessionRepository, SessionRepository>();
+builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+builder.Services.AddScoped<IAuctionRepository, AuctionRepository>();
+builder.Services.AddScoped<IAuctionTransitions, AuctionTransitions>();
+builder.Services.AddScoped<IOfferRepository, OfferRepository>();
 builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
@@ -34,6 +53,33 @@ builder.Services.AddControllers();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddScoped<AuctionHub.Application.Services.OfferService>();
+builder.Services.AddScoped<IAuctionPolicy, AscendingPolicy>();
+builder.Services.AddScoped<IAuctionPolicy, DescendingPolicy>();
+builder.Services.AddScoped<IAuctionPolicy, SealedPolicy>();
+builder.Services.AddScoped<IIdentityService, AuctionHub.Api.Services.IdentityService>();
+builder.Services.AddAuthorization();
+
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var fields = context.ModelState
+            .Where(x => x.Value?.Errors.Count > 0)
+            .ToDictionary(
+                x => x.Key,
+                x => string.Join(" ", x.Value!.Errors.Select(e =>
+                    string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid value." : e.ErrorMessage)));
+
+        var details = new Dictionary<string, object> { ["fields"] = fields };
+        var traceId = context.HttpContext.TraceIdentifier;
+        var body = new AuctionHub.Api.Contracts.Common.ErrorResponse(
+            new AuctionHub.Api.Contracts.Common.ErrorInfo("VALIDATION_ERROR", "Request validation failed.", details, traceId),
+            DateTimeOffset.UtcNow);
+
+        return new BadRequestObjectResult(body);
+    };
+});
 
 var app = builder.Build();
 
@@ -97,6 +143,8 @@ if (app.Environment.IsDevelopment())
 
 }
 
+app.UseMiddleware<AuctionHub.Api.Middleware.ExceptionHandlingMiddleware>();
+
 app.UseHttpsRedirection();
 
 app.UseAuthorization();
@@ -105,3 +153,9 @@ var api = app.MapGroup("/api/v1");
 api.MapControllers();
 
 app.Run();
+
+sealed class IdentityNameTranslator : INpgsqlNameTranslator
+{
+    public string TranslateTypeName(string name) => name;
+    public string TranslateMemberName(string name) => name;
+}

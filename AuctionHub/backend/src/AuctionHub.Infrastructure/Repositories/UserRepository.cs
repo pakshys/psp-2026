@@ -1,11 +1,12 @@
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Domain.Accounts;
+using AuctionHub.Infrastructure.Persistence;
 using Dapper;
 using Npgsql;
 
 namespace AuctionHub.Infrastructure.Repositories;
 
-public class UserRepository(NpgsqlDataSource db) : IUserRepository
+public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserRepository
 {
     public async Task InsertAsync(User user)
     {
@@ -98,7 +99,7 @@ public class UserRepository(NpgsqlDataSource db) : IUserRepository
         return rowsAffected == 1;
     }
 
-    public async Task<List<User>> GetAllAsync()
+    public async Task<IEnumerable<User>> GetAllAsync()
     {
         await using var connection = await db.OpenConnectionAsync();
 
@@ -111,4 +112,29 @@ public class UserRepository(NpgsqlDataSource db) : IUserRepository
 
         return result.ToList();
     }
+
+    public async Task<bool> LockForParticipationAsync(Guid userId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            WITH locked AS (
+                SELECT id, blocked_at
+                FROM users
+                WHERE id = @UserId
+                FOR SHARE
+            )
+            SELECT
+                EXISTS (SELECT 1 FROM locked) AS found,
+                EXISTS (SELECT 1 FROM locked WHERE blocked_at IS NULL) AS can_participate
+            """,
+            new { UserId = userId },
+            uow.Transaction,
+            cancellationToken: ct
+        );
+
+        var state = await uow.Connection.QuerySingleAsync<UserParticipationState>(command);
+        return state.Found && state.CanParticipate;
+    }
+
+    private sealed record UserParticipationState(bool Found, bool CanParticipate);
 }

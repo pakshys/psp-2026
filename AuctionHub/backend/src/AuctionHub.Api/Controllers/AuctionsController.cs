@@ -53,7 +53,7 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         return StatusCode(201, new { auction.Id, auction.State, auction.Revision });  // TEMPORARY response
     }
 
-    [Authorize, HttpGet("me/auctions")]
+    [Authorize, HttpGet("/me/auctions")]
     public Task<ActionResult<PersonalAuctionList>> ListPersonalAuctions(
             [FromQuery] string scope,
             [FromQuery] string? q,

@@ -1,9 +1,15 @@
+using AuctionHub.Application.Interfaces;
+using AuctionHub.Infrastructure.Persistence;
+using AuctionHub.Infrastructure.Repositories;
 using Dapper;
 using Npgsql;
 
 namespace AuctionHub.Worker.Workers;
 
-public class Scheduler(NpgsqlDataSource db, ILogger<Scheduler> logger) : BackgroundService
+public class Scheduler(
+    NpgsqlDataSource db,
+    ILogger<Scheduler> logger,
+    IEnumerable<IAuctionPolicy> policies) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken token)
     {
@@ -11,8 +17,7 @@ public class Scheduler(NpgsqlDataSource db, ILogger<Scheduler> logger) : Backgro
         {
             try
             {
-                await StartAuctionsAsync();
-                await SettleAuctionsAsync();
+                await ProcessDueAuctionsAsync(token);
                 await CreateStartingSoonRemindersAsync();
                 await CreateEndingSoonRemindersAsync();
             }
@@ -25,186 +30,43 @@ public class Scheduler(NpgsqlDataSource db, ILogger<Scheduler> logger) : Backgro
         }
     }
 
-    private async Task StartAuctionsAsync()
+    private async Task ProcessDueAuctionsAsync(CancellationToken ct)
     {
-        await using var connection = await db.OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
-
-        var ids = (
-            await connection.QueryAsync<Guid>(
+        await using var connection = await db.OpenConnectionAsync(ct);
+        var ids = (await connection.QueryAsync<Guid>(
+            new CommandDefinition(
                 """
                 SELECT id
                 FROM auctions
-                WHERE state = 'SCHEDULED' AND
-                      clock_timestamp() >= start_at AND
-                      clock_timestamp() < end_at
-                FOR UPDATE SKIP LOCKED
+                WHERE (state = 'SCHEDULED' AND start_at <= clock_timestamp())
+                   OR (state = 'ACTIVE' AND end_at <= clock_timestamp())
+                ORDER BY COALESCE(start_at, end_at)
                 """,
-                transaction: transaction
-            )
-        ).ToArray();
-
-        if (ids.Length == 0)
-            return;
-
-        await connection.ExecuteAsync(
-            """
-            UPDATE auctions
-            SET state = 'ACTIVE', revision = revision + 1, updated_at = clock_timestamp()
-            WHERE id = ANY(@ids);
-
-            INSERT INTO outbox_events
-                   (auction_id, kind,              payload, occurred_at,       attempts, next_attempt_at)
-            SELECT id,          'AUCTION_STARTED', '{}',    clock_timestamp(), 0,        clock_timestamp()
-            FROM auctions
-            WHERE id = ANY(@ids)
-            """,
-            new { ids },
-            transaction: transaction
-        );
-
-        await transaction.CommitAsync();
-    }
-
-    private async Task SettleAuctionsAsync()
-    {
-        await using var connection = await db.OpenConnectionAsync();
-
-        var ids = (
-            await connection.QueryAsync<Guid>(
-                """
-                SELECT id
-                FROM auctions
-                WHERE state IN ('SCHEDULED', 'ACTIVE') AND
-                      end_at <= clock_timestamp()
-                ORDER BY end_at
-                """
-            )
-        ).ToArray();
+                cancellationToken: ct))).ToArray();
 
         foreach (var id in ids)
+        {
             try
             {
-                await SettleAsync(id);
+                await using var uow = new UnitOfWork(db);
+                await uow.BeginAsync(ct);
+
+                var auction = await new AuctionRepository(uow).GetForUpdateAsync(id, ct);
+                if (auction is null)
+                {
+                    await uow.CommitAsync(ct);
+                    continue;
+                }
+
+                var now = await uow.GetDbTimeAsync(ct);
+                await new AuctionTransitions(uow, policies).ApplyDueAsync(auction, now, ct);
+                await uow.CommitAsync(ct);
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "SettleAsync failed {AuctionId}", id);
+                logger.LogWarning(ex, "Due auction transition failed {AuctionId}", id);
             }
-    }
-
-    private record OfferRow(
-        Guid Id,
-        Guid AuctionId,
-        Guid BidderId,
-        OfferKind Kind,
-        long AmountCents,
-        long Sequence,
-        DateTime AcceptedAt
-    );
-
-    private async Task<bool> SettleAsync(Guid auctionId)
-    {
-        await using var connection = await db.OpenConnectionAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
-
-        var typeStr = await connection.ExecuteScalarAsync<string>(
-            """
-            SELECT type
-            FROM auctions
-            WHERE id = @Id AND
-                  state IN ('SCHEDULED', 'ACTIVE') AND
-                  end_at <= clock_timestamp()
-            FOR UPDATE SKIP LOCKED
-            """,
-            new { Id = auctionId },
-            transaction: transaction
-        );
-
-        if (typeStr is null)
-            return false;
-
-        var type = Enum.Parse<AuctionType>(typeStr);
-
-        var offers = (
-            await connection.QueryAsync<OfferRow>(
-                """
-                SELECT *
-                FROM offers
-                WHERE auction_id = @auctionId
-                ORDER BY sequence
-                """,
-                new { auctionId },
-                transaction: transaction
-            )
-        )
-            .Select(row => new Offer
-            {
-                Id = row.Id,
-                AuctionId = row.AuctionId,
-                BidderId = row.BidderId,
-                Kind = row.Kind,
-                AmountCents = row.AmountCents,
-                Sequence = row.Sequence,
-                AcceptedAt = row.AcceptedAt,
-            })
-            .ToList();
-
-        IAuctionPolicy policy = type switch
-        {
-            AuctionType.ASCENDING => new AscendingPolicy(),
-            AuctionType.DESCENDING => new DescendingPolicy(),
-            AuctionType.SEALED => new SealedPolicy(),
-            _ => throw new Exception($"Unhandled auction type: {typeStr}"),
-        };
-
-        var now = await connection.ExecuteScalarAsync<DateTime>(
-            "SELECT clock_timestamp()",
-            transaction: transaction
-        );
-
-        var result = policy.Settle(auctionId, offers, now);
-
-        await connection.ExecuteAsync(
-            """
-            INSERT INTO auction_results
-                   (auction_id, outcome,           winning_offer_id, winner_id, winning_amount_cents, settled_at)
-            VALUES (@AuctionId, @Outcome::outcome, @WinningOfferId,  @WinnerId, @WinningAmountCents,  @SettledAt)
-            ON CONFLICT (auction_id) DO NOTHING
-            """,
-            new
-            {
-                result.AuctionId,
-                Outcome = result.Outcome.ToString(),
-                result.WinningOfferId,
-                result.WinnerId,
-                result.WinningAmountCents,
-                result.SettledAt,
-            },
-            transaction: transaction
-        );
-
-        await connection.ExecuteAsync(
-            """
-            UPDATE auctions
-            SET state = 'ENDED', ended_at = clock_timestamp(), revision = revision + 1, updated_at = clock_timestamp()
-            WHERE id = @auctionId;
-
-            INSERT INTO outbox_events
-                   (auction_id, kind,            payload, occurred_at,       attempts, next_attempt_at)
-            VALUES (@auctionId, 'AUCTION_ENDED', '{}',    clock_timestamp(), 0,        clock_timestamp());
-
-            INSERT INTO audit_actions
-                   (id,                actor_id, auction_id, target_user_id, action,    reason, created_at       )
-            VALUES (gen_random_uuid(), NULL,     @auctionId, NULL,           'SETTLED', NULL,   clock_timestamp())
-            """,
-            new { auctionId },
-            transaction
-        );
-
-        await transaction.CommitAsync();
-
-        return true;
+        }
     }
 
     private Task CreateStartingSoonRemindersAsync() =>
@@ -228,8 +90,7 @@ public class Scheduler(NpgsqlDataSource db, ILogger<Scheduler> logger) : Backgro
                       clock_timestamp() < {time}
                 FOR UPDATE SKIP LOCKED
                 """,
-                transaction: transaction
-            )
+                transaction: transaction)
         ).ToArray();
 
         if (ids.Length == 0)
@@ -239,15 +100,14 @@ public class Scheduler(NpgsqlDataSource db, ILogger<Scheduler> logger) : Backgro
             $$"""
             WITH new_events AS (
                 INSERT INTO outbox_events
-                       (id,               auction_id, kind,       payload, occurred_at,       processed_at, attempts, next_attempt_at,   lease_until, recipient_cursor)
-                SELECT gen_random_uuid(), a.id,       '{{kind}}', '{}',    clock_timestamp(), NULL,         0,        clock_timestamp(), NULL,        NULL
+                       (id, auction_id, kind, payload, occurred_at, processed_at, attempts, next_attempt_at, lease_until, recipient_cursor)
+                SELECT gen_random_uuid(), a.id, '{{kind}}', '{}', clock_timestamp(), NULL, 0, clock_timestamp(), NULL, NULL
                 FROM auctions a
-                WHERE a.id = ANY(@AuctionIds) AND
-                      NOT EXISTS (
-                          SELECT 1 FROM reminder_markers m
-                          WHERE m.auction_id = a.id AND
-                                m.kind = '{{kind}}'
-                      )
+                WHERE a.id = ANY(@AuctionIds)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM reminder_markers m
+                      WHERE m.auction_id = a.id AND m.kind = '{{kind}}'
+                  )
                 RETURNING id, auction_id
             )
             INSERT INTO reminder_markers (auction_id, kind, event_id)
@@ -255,8 +115,7 @@ public class Scheduler(NpgsqlDataSource db, ILogger<Scheduler> logger) : Backgro
             FROM new_events
             """,
             new { AuctionIds = ids },
-            transaction: transaction
-        );
+            transaction: transaction);
 
         await transaction.CommitAsync();
     }

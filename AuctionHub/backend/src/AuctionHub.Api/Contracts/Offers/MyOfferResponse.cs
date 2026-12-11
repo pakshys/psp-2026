@@ -1,8 +1,8 @@
-namespace AuctionHub.Api;
+namespace AuctionHub.Api.Contracts.Offers;
 
 public record MyOfferResponse
 {
-    public Offer? Offer { get; init; }
+    public OfferDto? Offer { get; init; }
 
     public required DateTimeOffset ServerTime { get; init; }
 }
