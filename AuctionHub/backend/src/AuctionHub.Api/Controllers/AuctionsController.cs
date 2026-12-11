@@ -28,7 +28,7 @@ public class AuctionsController : ControllerBase
         throw new NotImplementedException();
     }
 
-    [Authorize, HttpGet("me/auctions")]
+    [Authorize, HttpGet("/me/auctions")]
     public Task<ActionResult<PersonalAuctionList>> ListPersonalAuctions(
             [FromQuery] string scope,
             [FromQuery] string? q,

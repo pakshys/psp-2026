@@ -30,13 +30,13 @@ public enum AuctionOutcome
 
 public record AuctionPricing
 {
-    [Range(typeof(long), "0", "100000000")]
+    [Range(typeof(long), "1", "100000000")]
     public long? StartingPriceCents { get; init; }
 
     [Range(typeof(long), "1", "100000000")]
     public long? IncrementCents { get; init; }
 
-    [Range(typeof(long), "0", "100000000")]
+    [Range(typeof(long), "1", "100000000")]
     public long? FloorPriceCents { get; init; }
 
     [Range(typeof(long), "1", "100000000")]
@@ -45,7 +45,7 @@ public record AuctionPricing
     [Range(1, int.MaxValue)]
     public int? StepSeconds { get; init; }
 
-    [Range(typeof(long), "0", "100000000")]
+    [Range(typeof(long), "1", "100000000")]
     public long? MinimumOfferCents { get; init; }
 }
 
@@ -73,7 +73,7 @@ public record AuctionResult
     [Required]
     public required AuctionOutcome Outcome { get; init; }
 
-    [Range(typeof(long), "0", "100000000")]
+    [Range(typeof(long), "1", "100000000")]
     public long? WinningAmountCents { get; init; }
 
     public required DateTimeOffset SettledAt { get; init; }
@@ -95,7 +95,7 @@ public record AuctionDetail
 
     public required AuctionState State { get; init; }
 
-    public required int Revision { get; init; }
+    public required long Revision { get; init; }
 
     public DateTimeOffset? StartAt { get; init; }
 
@@ -136,7 +136,7 @@ public record PublicAuctionDetail
 
     public required AuctionState State { get; init; }
 
-    public required int Revision { get; init; }
+    public required long Revision { get; init; }
 
     public DateTimeOffset? StartAt { get; init; }
 

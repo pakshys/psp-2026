@@ -7,7 +7,7 @@ namespace AuctionHub.Api;
 public enum OfferKind
 {
     BID,
-    SEALED_OFFER
+    SEALED
 }
 
 public record Offer
@@ -18,10 +18,10 @@ public record Offer
 
     public required OfferKind Kind { get; init; }
 
-    [Range(typeof(long), "0", "100000000")]
+    [Range(typeof(long), "1", "100000000")]
     public required long AmountCents { get; init; }
 
-    public required int Sequence { get; init; }
+    public required long Sequence { get; init; }
 
     public required DateTimeOffset AcceptedAt { get; init; }
 }
@@ -30,7 +30,7 @@ public record AcceptedOfferResponse
 {
     public required Offer Offer { get; init; }
 
-    public required int Revision { get; init; }
+    public required long Revision { get; init; }
 
     public required DateTimeOffset ServerTime { get; init; }
 }

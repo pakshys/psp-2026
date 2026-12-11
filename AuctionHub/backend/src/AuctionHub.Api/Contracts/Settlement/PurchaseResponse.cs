@@ -4,7 +4,7 @@ public record PurchaseResponse
 {
     public required Offer Offer { get; init; }
 
-    public required int Revision { get; init; }
+    public required long Revision { get; init; }
 
     public required DateTimeOffset ServerTime { get; init; }
 

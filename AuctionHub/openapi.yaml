@@ -1310,6 +1310,7 @@ components:
           $ref: '#/components/schemas/AuctionState'
         revision:
           type: integer
+          format: int64
           description: Monotonically increasing auction version for committed auction mutations.
         startAt:
           oneOf:
@@ -1368,6 +1369,7 @@ components:
           $ref: '#/components/schemas/AuctionState'
         revision:
           type: integer
+          format: int64
           description: Monotonically increasing auction version for committed auction mutations.
         startAt:
           oneOf:
@@ -1457,6 +1459,7 @@ components:
           minimum: 0
         sequence:
           type: integer
+          format: int64
         acceptedAt:
           $ref: '#/components/schemas/Timestamp'
     AcceptedOfferResponse:
@@ -1467,6 +1470,7 @@ components:
           $ref: '#/components/schemas/Offer'
         revision:
           type: integer
+          format: int64
           description: Monotonically increasing auction version for committed auction mutations.
         serverTime:
           $ref: '#/components/schemas/Timestamp'
@@ -1497,6 +1501,7 @@ components:
           minimum: 0
         sequence:
           type: integer
+          format: int64
         acceptedAt:
           $ref: '#/components/schemas/Timestamp'
     OfferHistoryList:
