@@ -1,24 +1,43 @@
 const auctionId = new URLSearchParams(window.location.search).get('id');
 let auction = null;
-let activeIdempotencyKey = null;
+let clockOffsetMs = 0;
+let countdownTimer = null;
 let finalizingTimer = null;
 let galleryImages = [];
 let currentImageIndex = 0;
+let loadSeq = 0;
+let pendingKey = null;
 
 function showBanner(message, isError = false) {
-  const banner = document.getElementById('status-banner');
-  banner.textContent = message;
-  banner.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
+  showNotice('status-banner', message, isError);
 }
 
 function setActionButtonsDisabled(disabled) {
-  const ids = ['place-bid-btn', 'buy-now-btn', 'sealed-btn', 'watch-btn', 'cancel-btn'];
-  for (const id of ids) {
+  for (const id of ['place-bid-btn', 'buy-now-btn', 'sealed-btn', 'watch-btn', 'cancel-btn']) {
     const btn = document.getElementById(id);
     if (btn) {
       btn.disabled = disabled;
     }
   }
+}
+
+async function runAction(fn) {
+  setActionButtonsDisabled(true);
+  try {
+    await fn();
+  } catch (err) {
+    showBanner(err?.message || 'Something went wrong.', true);
+  } finally {
+    setActionButtonsDisabled(false);
+  }
+}
+
+function idempotencyKeyFor(path, body) {
+  const fingerprint = path + JSON.stringify(body);
+  if (!pendingKey || pendingKey.fingerprint !== fingerprint) {
+    pendingKey = { fingerprint, key: generateUUID() };
+  }
+  return pendingKey.key;
 }
 
 function isCurrentUserSeller() {
@@ -45,17 +64,12 @@ function updateGalleryDisplay() {
     return;
   }
 
-  if (currentImageIndex < 0) {
-    currentImageIndex = 0;
-  }
-  if (currentImageIndex >= galleryImages.length) {
-    currentImageIndex = galleryImages.length - 1;
-  }
-
+  currentImageIndex = Math.max(0, Math.min(currentImageIndex, galleryImages.length - 1));
   const activeImage = galleryImages[currentImageIndex];
+
   galleryEl.classList.remove('hidden');
   imgEl.src = activeImage.url;
-  imgEl.alt = auction && auction.title ? auction.title : 'Auction image';
+  imgEl.alt = auction?.title || 'Auction image';
 
   if (counterEl) {
     counterEl.textContent = `Image ${currentImageIndex + 1} of ${galleryImages.length}`;
@@ -87,7 +101,7 @@ function showNextImage() {
 }
 
 function renderAuctionImages() {
-  galleryImages = getImageItems(auction.images);
+  galleryImages = getImageItems(auction?.images);
   if (currentImageIndex >= galleryImages.length) {
     currentImageIndex = 0;
   }
@@ -96,29 +110,39 @@ function renderAuctionImages() {
 
 function renderCountdown() {
   const countdownEl = document.getElementById('auc-countdown');
-  if (!countdownEl) {
+  if (!countdownEl || !auction) {
     return;
   }
 
+  const nowAdjusted = Date.now() + clockOffsetMs;
+
   if (auction.state === 'SCHEDULED') {
-    countdownEl.textContent = 'Starts in: ' + formatCountdown(auction.startAt, auction.serverTime);
+    countdownEl.textContent = 'Starts in: ' + formatCountdown(auction.startAt, nowAdjusted);
     return;
   }
 
   if (auction.state === 'ACTIVE') {
-    countdownEl.textContent = 'Ends in: ' + formatCountdown(auction.endAt, auction.serverTime);
+    countdownEl.textContent = 'Ends in: ' + formatCountdown(auction.endAt, nowAdjusted);
     return;
   }
 
   countdownEl.textContent = '';
 }
 
+function startCountdownTicker() {
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+  }
+  countdownTimer = setInterval(renderCountdown, 1000);
+}
+
 function renderBasicInfo() {
   document.getElementById('auc-type').textContent = auction.type;
-  document.getElementById('auc-state').textContent = auction.state;
-  document.getElementById('auc-state').className = 'tag tag-' + auction.state.toLowerCase();
+  const stateEl = document.getElementById('auc-state');
+  stateEl.textContent = auction.state;
+  stateEl.className = 'tag tag-' + String(auction.state || '').toLowerCase();
   document.getElementById('auc-title').textContent = auction.title;
-  document.getElementById('auc-seller').textContent = auction.seller.displayName;
+  document.getElementById('auc-seller').textContent = auction.seller?.displayName || '';
   document.getElementById('auc-category').textContent = auction.category;
   document.getElementById('auc-description').textContent = auction.description;
   document.getElementById('auc-start').textContent = formatTime(auction.startAt);
@@ -156,10 +180,10 @@ function renderPriceAndForms() {
     if (auction.state === 'ACTIVE') {
       priceEl.textContent = `Current Price: ${formatEur(auction.currentPriceCents)}`;
     } else {
-      priceEl.textContent = `Start: ${formatEur(auction.pricing.startingPriceCents)} | Floor: ${formatEur(auction.pricing.floorPriceCents)}`;
+      priceEl.textContent = `Start: ${formatEur(auction.pricing?.startingPriceCents)} | Floor: ${formatEur(auction.pricing?.floorPriceCents)}`;
     }
   } else {
-    priceEl.textContent = `Minimum Sealed Offer: ${formatEur(auction.pricing.minimumOfferCents)}`;
+    priceEl.textContent = `Minimum Sealed Offer: ${formatEur(auction.pricing?.minimumOfferCents)}`;
   }
 
   const canParticipate = currentUser && !isCurrentUserSeller() && auction.state === 'ACTIVE';
@@ -172,10 +196,14 @@ async function loadMyOffer() {
   if (!currentUser || isCurrentUserSeller()) {
     return;
   }
-  const myOffer = await apiRequest(`/auctions/${auctionId}/my-offer`);
+  if (auction.type !== 'ASCENDING' && auction.type !== 'SEALED') {
+    return;
+  }
+
+  const myOffer = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/my-offer`);
   const infoEl = document.getElementById('my-offer-info');
 
-  if (myOffer && myOffer.offer) {
+  if (myOffer?.offer) {
     infoEl.textContent = 'Your submitted offer: ' + formatEur(myOffer.offer.amountCents);
   } else if (auction.type === 'SEALED') {
     infoEl.textContent = 'No offer submitted';
@@ -189,31 +217,27 @@ async function loadBidHistory() {
     return;
   }
   document.getElementById('history-box').classList.remove('hidden');
-  const historyData = await apiRequest(`/auctions/${auctionId}/offers`);
+  const historyData = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/offers`);
 
-  let rowsHtml = '';
-  for (const offer of historyData.items) {
-    rowsHtml += `<tr><td>#${offer.sequence}</td><td>${formatEur(offer.amountCents)}</td><td>${formatTime(offer.acceptedAt)}</td></tr>`;
-  }
-  document.getElementById('history-body').innerHTML = rowsHtml;
+  document.getElementById('history-body').innerHTML = (historyData.items || [])
+    .map((offer) => `<tr><td>#${escapeHtml(offer.sequence)}</td><td>${escapeHtml(formatEur(offer.amountCents))}</td><td>${escapeHtml(formatTime(offer.acceptedAt))}</td></tr>`)
+    .join('');
 }
 
 function stopFinalizingPoll() {
   if (finalizingTimer) {
-    clearInterval(finalizingTimer);
+    clearTimeout(finalizingTimer);
     finalizingTimer = null;
   }
 }
 
 function startFinalizingPoll() {
-  if (finalizingTimer) {
-    return;
-  }
-  finalizingTimer = setInterval(async () => {
+  stopFinalizingPoll();
+  finalizingTimer = setTimeout(async () => {
     try {
       await loadAuctionDetail();
     } catch (err) {
-      // Keep polling until settled
+      // Next poll will retry if still pending
     }
   }, 3000);
 }
@@ -223,7 +247,6 @@ async function loadResultAndContact() {
   const summaryEl = document.getElementById('result-summary');
 
   if (auction.state === 'FINALIZING') {
-    stopFinalizingPoll();
     startFinalizingPoll();
     resultBox.classList.remove('hidden');
     summaryEl.textContent = 'Result pending';
@@ -234,7 +257,7 @@ async function loadResultAndContact() {
 
   if (auction.state === 'CANCELLED') {
     resultBox.classList.remove('hidden');
-    summaryEl.textContent = 'CANCELLED: ' + auction.cancellationReason;
+    summaryEl.textContent = 'CANCELLED: ' + (auction.cancellationReason || '');
     return;
   }
 
@@ -245,8 +268,8 @@ async function loadResultAndContact() {
   let resultData = auction.result;
   if (!resultData) {
     try {
-      const res = await apiRequest(`/auctions/${auctionId}/result`);
-      resultData = res ? res.result : null;
+      const res = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/result`);
+      resultData = res?.result || null;
     } catch (err) {
       resultData = null;
     }
@@ -272,7 +295,7 @@ async function loadCounterpartyContact() {
     return;
   }
   try {
-    const contact = await apiRequest(`/auctions/${auctionId}/contact`);
+    const contact = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/contact`);
     document.getElementById('contact-box').classList.remove('hidden');
     document.getElementById('contact-details').textContent = `${contact.displayName} (${contact.email})`;
   } catch (err) {
@@ -288,128 +311,122 @@ function updateLastRefresh() {
 }
 
 async function loadAuctionDetail() {
-  auction = await apiRequest(`/auctions/${auctionId}`);
+  const seq = ++loadSeq;
+  const latest = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}`);
+  if (seq !== loadSeq) {
+    return;
+  }
+
+  auction = latest;
+  if (auction.serverTime) {
+    const serverMs = new Date(auction.serverTime).getTime();
+    if (!Number.isNaN(serverMs)) {
+      clockOffsetMs = serverMs - Date.now();
+    }
+  }
+
   renderBasicInfo();
   renderSellerAndWatchControls();
   renderPriceAndForms();
-  await loadMyOffer();
-  await loadBidHistory();
-  await loadResultAndContact();
-  updateLastRefresh();
-}
 
-function ensureIdempotencyKey() {
-  if (!activeIdempotencyKey) {
-    activeIdempotencyKey = generateUUID();
-  }
-  return activeIdempotencyKey;
-}
+  await Promise.allSettled([
+    loadMyOffer(),
+    loadBidHistory(),
+    loadResultAndContact()
+  ]);
 
-async function submitAscendingBid() {
-  const euroValue = parseFloat(document.getElementById('bid-amount').value);
-  const cents = Math.round(euroValue * 100);
-  const key = ensureIdempotencyKey();
-
-  setActionButtonsDisabled(true);
-  try {
-    await apiRequest(`/auctions/${auctionId}/offers`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': key },
-      body: { amountCents: cents }
-    });
-    activeIdempotencyKey = null;
-    showBanner('Bid accepted!');
-    await loadAuctionDetail();
-  } catch (err) {
-    showBanner(err.message + ' (You can retry with the same request ID.)', true);
-  } finally {
-    setActionButtonsDisabled(false);
+  if (seq === loadSeq) {
+    updateLastRefresh();
   }
 }
 
-async function submitDescendingPurchase() {
-  const currentPrice = auction.currentPriceCents;
-  const confirmed = confirm(`Confirm purchase at ${formatEur(currentPrice)}?`);
-  if (!confirmed) {
+async function submitOffer(inputId, successMessage, confirmMessage) {
+  const rawVal = document.getElementById(inputId).value;
+  const cents = parseEurosStringToCents(rawVal);
+  if (cents === null || cents <= 0) {
+    showBanner('Enter a valid amount in EUR.', true);
     return;
   }
-  const key = ensureIdempotencyKey();
 
-  setActionButtonsDisabled(true);
-  try {
-    await apiRequest(`/auctions/${auctionId}/purchase`, {
+  if (confirmMessage && !confirm(confirmMessage(cents))) {
+    return;
+  }
+
+  const path = `/auctions/${encodeURIComponent(auctionId)}/offers`;
+  const payload = { amountCents: cents };
+  const key = idempotencyKeyFor(path, payload);
+
+  await runAction(async () => {
+    await apiRequest(path, {
       method: 'POST',
       headers: { 'Idempotency-Key': key },
-      body: { expectedPriceCents: currentPrice }
+      body: payload
     });
-    activeIdempotencyKey = null;
+    pendingKey = null;
+    showBanner(successMessage);
+    await loadAuctionDetail();
+  });
+}
+
+function submitAscendingBid() {
+  return submitOffer('bid-amount', 'Bid accepted!', null);
+}
+
+function submitSealedOffer() {
+  return submitOffer(
+    'sealed-amount',
+    'Sealed offer recorded!',
+    (cents) => `Submit final sealed offer of ${formatEur(cents)}? This cannot be changed.`
+  );
+}
+
+async function attemptPurchaseAtPrice(priceCents, allowRetryOnChange) {
+  const path = `/auctions/${encodeURIComponent(auctionId)}/purchase`;
+  const payload = { expectedPriceCents: priceCents };
+  const key = idempotencyKeyFor(path, payload);
+
+  try {
+    await apiRequest(path, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: payload
+    });
+    pendingKey = null;
     showBanner('Purchase successful! You won the auction.');
     await loadAuctionDetail();
   } catch (err) {
     await loadAuctionDetail();
-    if (err.code === 'PRICE_CHANGED') {
-      const updatedCents = err.details && typeof err.details.currentPriceCents === 'number'
-        ? err.details.currentPriceCents
-        : auction.currentPriceCents;
-      const retryConfirmed = confirm(`Price changed to ${formatEur(updatedCents)}. Confirm purchase at this new price?`);
-      if (retryConfirmed) {
-        try {
-          await apiRequest(`/auctions/${auctionId}/purchase`, {
-            method: 'POST',
-            headers: { 'Idempotency-Key': key },
-            body: { expectedPriceCents: updatedCents }
-          });
-          activeIdempotencyKey = null;
-          showBanner('Purchase successful! You won the auction.');
-          await loadAuctionDetail();
-          return;
-        } catch (secondErr) {
-          showBanner(secondErr.message, true);
+    if (allowRetryOnChange && err?.code === 'PRICE_CHANGED') {
+      const updatedCents = err?.details?.currentPriceCents ?? auction?.currentPriceCents;
+      if (typeof updatedCents === 'number') {
+        const retryConfirmed = confirm(`Price changed to ${formatEur(updatedCents)}. Confirm purchase at this new price?`);
+        if (retryConfirmed) {
+          await attemptPurchaseAtPrice(updatedCents, false);
           return;
         }
       }
     }
-    showBanner(err.message || 'Purchase could not be completed.', true);
-  } finally {
-    setActionButtonsDisabled(false);
+    throw err;
   }
 }
 
-async function submitSealedOffer() {
-  const euroValue = parseFloat(document.getElementById('sealed-amount').value);
-  const cents = Math.round(euroValue * 100);
-  const confirmed = confirm(`Submit final sealed offer of ${formatEur(cents)}? This cannot be changed.`);
-  if (!confirmed) {
+async function submitDescendingPurchase() {
+  const currentPrice = auction?.currentPriceCents;
+  if (!confirm(`Confirm purchase at ${formatEur(currentPrice)}?`)) {
     return;
   }
-  const key = ensureIdempotencyKey();
 
-  setActionButtonsDisabled(true);
-  try {
-    await apiRequest(`/auctions/${auctionId}/offers`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': key },
-      body: { amountCents: cents }
-    });
-    activeIdempotencyKey = null;
-    showBanner('Sealed offer recorded!');
-    await loadAuctionDetail();
-  } catch (err) {
-    showBanner(err.message + ' (You can retry with the same request ID.)', true);
-  } finally {
-    setActionButtonsDisabled(false);
-  }
+  await runAction(async () => {
+    await attemptPurchaseAtPrice(currentPrice, true);
+  });
 }
 
 async function toggleWatch() {
   const method = auction.isWatching ? 'DELETE' : 'PUT';
-  setActionButtonsDisabled(true);
-  try {
-    await apiRequest(`/auctions/${auctionId}/watch`, { method });
+  await runAction(async () => {
+    await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/watch`, { method });
     await loadAuctionDetail();
-  } finally {
-    setActionButtonsDisabled(false);
-  }
+  });
 }
 
 async function cancelScheduledAuction() {
@@ -417,15 +434,10 @@ async function cancelScheduledAuction() {
   if (!reason) {
     return;
   }
-  setActionButtonsDisabled(true);
-  try {
-    await apiRequest(`/auctions/${auctionId}/cancel`, { method: 'POST', body: { reason } });
+  await runAction(async () => {
+    await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/cancel`, { method: 'POST', body: { reason } });
     await loadAuctionDetail();
-  } catch (err) {
-    showBanner(err.message, true);
-  } finally {
-    setActionButtonsDisabled(false);
-  }
+  });
 }
 
 function setupPageEvents() {
@@ -447,8 +459,13 @@ async function startPage() {
     return;
   }
 
-  await loadAuctionDetail();
-  connectRealtime([auctionId], loadAuctionDetail);
+  try {
+    await loadAuctionDetail();
+    startCountdownTicker();
+    connectRealtime([auctionId], loadAuctionDetail);
+  } catch (err) {
+    showBanner(err?.message || 'Could not load auction details.', true);
+  }
 }
 
 startPage();
