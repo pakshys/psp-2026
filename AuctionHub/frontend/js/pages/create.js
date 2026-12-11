@@ -2,9 +2,24 @@ let draftId = new URLSearchParams(window.location.search).get('id');
 let currentImages = [];
 
 function showMessage(text, isError = false) {
-  const msgBox = document.getElementById('msg-box');
-  msgBox.textContent = text;
-  msgBox.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
+  showNotice('msg-box', text, isError);
+}
+
+function setDraftBusy(busy) {
+  for (const id of ['save-btn', 'publish-btn', 'upload-img-btn', 'delete-btn']) {
+    const btn = document.getElementById(id);
+    if (btn) {
+      btn.disabled = busy;
+    }
+  }
+}
+
+function markAsExistingDraft() {
+  document.getElementById('type').disabled = true;
+  document.getElementById('delete-btn').classList.remove('hidden');
+  if (draftId) {
+    window.history.replaceState(null, '', '?id=' + encodeURIComponent(draftId));
+  }
 }
 
 function renderDraftImages() {
@@ -18,19 +33,19 @@ function renderDraftImages() {
     return;
   }
 
-  let html = '';
-  for (const img of currentImages) {
-    const removeBtn = img.id
-      ? `<button class="btn btn-danger btn-full btn-upload remove-img-btn" data-id="${img.id}">Remove</button>`
-      : '';
-    html += `
-      <div class="draft-image-card">
-        <img src="${img.url}" alt="Draft image" class="draft-image-thumb">
-        ${removeBtn}
-      </div>
-    `;
-  }
-  container.innerHTML = html;
+  container.innerHTML = currentImages
+    .map((img) => {
+      const removeBtn = img.id
+        ? `<button type="button" class="btn btn-danger btn-full btn-upload remove-img-btn" data-id="${escapeHtml(img.id)}">Remove</button>`
+        : '';
+      return `
+        <div class="draft-image-card">
+          <img src="${escapeHtml(img.url)}" alt="Draft image" class="draft-image-thumb">
+          ${removeBtn}
+        </div>
+      `;
+    })
+    .join('');
 }
 
 function fillPricingForm(draft) {
@@ -63,8 +78,7 @@ function populateDraftFields(draft) {
   }
 
   document.getElementById('type').value = draft.type || 'ASCENDING';
-  document.getElementById('type').disabled = true;
-  document.getElementById('delete-btn').classList.remove('hidden');
+  markAsExistingDraft();
 
   document.getElementById('title').value = draft.title || '';
   document.getElementById('description').value = draft.description || '';
@@ -88,10 +102,14 @@ async function loadExistingDraft() {
   }
 
   try {
-    const draft = await apiRequest('/auctions/' + draftId);
+    const draft = await apiRequest('/auctions/' + encodeURIComponent(draftId));
+    if (draft.state && draft.state !== 'DRAFT') {
+      window.location.href = '/pages/auction.html?id=' + encodeURIComponent(draft.id);
+      return;
+    }
     populateDraftFields(draft);
   } catch (err) {
-    showMessage(err.message || 'Could not load draft', true);
+    showMessage(err?.message || 'Could not load draft', true);
   }
 }
 
@@ -111,7 +129,8 @@ function buildPricingObject(type) {
   }
 
   if (type === 'DESCENDING') {
-    const stepValue = parseInt(document.getElementById('desc-step').value || 60, 10);
+    const rawStep = document.getElementById('desc-step').value;
+    const stepValue = rawStep ? parseInt(rawStep, 10) : null;
     return {
       startingPriceCents: eurosToCents('desc-start'),
       floorPriceCents: eurosToCents('desc-floor'),
@@ -148,29 +167,34 @@ function buildDraftPayload(includeType) {
 
 async function ensureDraftExists() {
   if (draftId) {
-    return true;
+    return;
   }
   const payload = buildDraftPayload(true);
   const created = await apiRequest('/auctions', { method: 'POST', body: payload });
   draftId = created.id;
-  document.getElementById('type').disabled = true;
-  document.getElementById('delete-btn').classList.remove('hidden');
-  return true;
+  markAsExistingDraft();
+}
+
+async function performSaveDraft() {
+  if (!draftId) {
+    await ensureDraftExists();
+  } else {
+    const payload = buildDraftPayload(false);
+    await apiRequest(`/auctions/${encodeURIComponent(draftId)}`, { method: 'PATCH', body: payload });
+  }
+  showMessage('Draft saved successfully.');
 }
 
 async function saveDraft() {
+  setDraftBusy(true);
   try {
-    if (!draftId) {
-      await ensureDraftExists();
-    } else {
-      const payload = buildDraftPayload(false);
-      await apiRequest(`/auctions/${draftId}`, { method: 'PATCH', body: payload });
-    }
-    showMessage('Draft saved successfully.');
+    await performSaveDraft();
     return true;
   } catch (err) {
-    showMessage(err.message || 'Validation error', true);
+    showMessage(err?.message || 'Validation error', true);
     return false;
+  } finally {
+    setDraftBusy(false);
   }
 }
 
@@ -193,11 +217,12 @@ async function uploadImage() {
     return;
   }
 
+  setDraftBusy(true);
   try {
     await ensureDraftExists();
     const formData = new FormData();
     formData.append('file', file);
-    const uploaded = await apiRequest(`/auctions/${draftId}/images`, {
+    const uploaded = await apiRequest(`/auctions/${encodeURIComponent(draftId)}/images`, {
       method: 'POST',
       body: formData
     });
@@ -206,7 +231,9 @@ async function uploadImage() {
     fileInput.value = '';
     showMessage('Image uploaded.');
   } catch (err) {
-    showMessage(err.message || 'Image upload failed.', true);
+    showMessage(err?.message || 'Image upload failed.', true);
+  } finally {
+    setDraftBusy(false);
   }
 }
 
@@ -214,13 +241,16 @@ async function removeImage(imageId) {
   if (!draftId || !imageId) {
     return;
   }
+  setDraftBusy(true);
   try {
-    await apiRequest(`/auctions/${draftId}/images/${imageId}`, { method: 'DELETE' });
-    currentImages = currentImages.filter(img => img.id !== imageId);
+    await apiRequest(`/auctions/${encodeURIComponent(draftId)}/images/${encodeURIComponent(imageId)}`, { method: 'DELETE' });
+    currentImages = currentImages.filter((img) => img.id !== imageId);
     renderDraftImages();
     showMessage('Image removed.');
   } catch (err) {
-    showMessage(err.message || 'Could not remove image.', true);
+    showMessage(err?.message || 'Could not remove image.', true);
+  } finally {
+    setDraftBusy(false);
   }
 }
 
@@ -237,25 +267,34 @@ async function publishDraft() {
     return;
   }
 
-  const saved = await saveDraft();
-  if (!saved || !draftId) {
-    return;
-  }
-
+  setDraftBusy(true);
   try {
-    await apiRequest(`/auctions/${draftId}/publish`, { method: 'POST', body: {} });
-    window.location.href = `auction.html?id=${draftId}`;
+    await performSaveDraft();
+    if (!draftId) {
+      return;
+    }
+    await apiRequest(`/auctions/${encodeURIComponent(draftId)}/publish`, { method: 'POST', body: {} });
+    window.location.href = `/pages/auction.html?id=${encodeURIComponent(draftId)}`;
   } catch (err) {
-    showMessage(err.message || 'Could not publish draft', true);
+    showMessage(err?.message || 'Could not publish draft', true);
+  } finally {
+    setDraftBusy(false);
   }
 }
 
 async function deleteDraft() {
-  if (!confirm('Permanently delete this draft?')) {
+  if (!draftId || !confirm('Permanently delete this draft?')) {
     return;
   }
-  await apiRequest(`/auctions/${draftId}`, { method: 'DELETE' });
-  window.location.href = 'activity.html';
+  setDraftBusy(true);
+  try {
+    await apiRequest(`/auctions/${encodeURIComponent(draftId)}`, { method: 'DELETE' });
+    window.location.href = '/pages/activity.html';
+  } catch (err) {
+    showMessage(err?.message || 'Could not delete draft.', true);
+  } finally {
+    setDraftBusy(false);
+  }
 }
 
 function setupPageEvents() {
@@ -269,9 +308,7 @@ function setupPageEvents() {
 
 async function startPage() {
   setupPageEvents();
-  await initNavigation('create');
-  if (!currentUser) {
-    window.location.href = 'login.html?return=create.html';
+  if (!(await requireLogin('create'))) {
     return;
   }
   await loadExistingDraft();
