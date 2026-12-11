@@ -1,3 +1,4 @@
+using AuctionHub.Api.Contracts.Auctions;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -50,7 +51,7 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         },
         ct);
 
-        return StatusCode(201, new { auction.Id, auction.State, auction.Revision });  // TEMPORARY response
+        return StatusCode(201, AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
 
     [Authorize, HttpGet("/me/auctions")]

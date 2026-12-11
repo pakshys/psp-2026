@@ -1,0 +1,45 @@
+using DomainAuction = global::Auction;
+using DomainAuctionPriceConfig = global::AuctionPriceConfig;
+
+namespace AuctionHub.Api.Contracts.Auctions;
+
+// Section 18.2: maps the domain auction to the detail projection.
+public static class AuctionMapper
+{
+    // Covers what an owner sees of a draft. Derived fields (current price, minimum bid,
+    // next price change), images, watching and result are filled in by later steps.
+    public static AuctionDetail ToDetail(DomainAuction auction, string sellerDisplayName, DateTimeOffset serverTime) => new()
+    {
+        Id = auction.Id,
+        Seller = new SellerSummary { Id = auction.SellerId, DisplayName = sellerDisplayName },
+        Title = auction.Title,
+        Description = auction.Description,
+        Category = auction.Category?.ToString(),
+        // The API has its own enums with the same member names as the domain ones.
+        Type = Enum.Parse<AuctionType>(auction.Type.ToString()),
+        State = Enum.Parse<AuctionState>(auction.State.ToString()),
+        Revision = auction.Revision,
+        StartAt = auction.StartAt,
+        EndAt = auction.EndAt,
+        CreatedAt = auction.CreatedAt,
+        Pricing = ToPricing(auction.PriceConfig),
+        CurrentPriceCents = null,
+        MinimumBidCents = null,
+        NextPriceChangeAt = null,
+        Images = [],
+        IsWatching = false,
+        CancellationReason = auction.CancellationReason,
+        Result = null,
+        ServerTime = serverTime
+    };
+
+    private static AuctionPricing ToPricing(DomainAuctionPriceConfig config) => new()
+    {
+        StartingPriceCents = config.StartingPriceCents,
+        IncrementCents = config.IncrementCents,
+        FloorPriceCents = config.FloorPriceCents,
+        DecrementCents = config.DecrementCents,
+        StepSeconds = config.StepSeconds,
+        MinimumOfferCents = config.MinimumOfferCents
+    };
+}

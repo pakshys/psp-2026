@@ -5,7 +5,7 @@ using AuctionHub.Application.Interfaces;
 
 namespace AuctionHub.Application.Services;
 
-public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions)
+public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users)
 {
     public async Task<Auction> CreateDraftAsync
     (
@@ -20,9 +20,13 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions)
         CancellationToken ct)
     {
         await uow.BeginAsync(ct);
+        if (!await users.LockForParticipationAsync(sellerId, ct))
+        {
+            throw new AccountBlockedException();
+        }
         var now = await uow.GetDbTimeAsync(ct);
         Auction auction = Auction.CreateDraft(sellerId, type, now);
-        auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now);
+        AuctionErrors.ThrowIfError(auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now));
         await auctions.InsertAsync(auction);
         await uow.CommitAsync(ct);
         return auction;
