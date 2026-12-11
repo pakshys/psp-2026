@@ -149,4 +149,31 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             auction.PriceConfig,
             uow.Transaction, cancellationToken: ct));
     }
+
+    public async Task MarkPublishedAsync(Auction auction, CancellationToken ct)
+    {
+        int updated = await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE auctions
+            SET state = 'SCHEDULED',
+                title = @Title,
+                description = @Description,
+                revision = @Revision,
+                updated_at = @UpdatedAt
+            WHERE id = @Id AND state = 'DRAFT'
+            """,
+            new { auction.Id, auction.Title, auction.Description, auction.Revision, auction.UpdatedAt },
+            uow.Transaction, cancellationToken: ct));
+
+        if (updated != 1)
+            throw new InvalidOperationException($"Auction {auction.Id} is not a draft or does not exist.");
+
+        await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO audit_actions (actor_id, auction_id, target_user_id, action, reason, created_at)
+            VALUES (@SellerId, @Id, NULL, 'PUBLISHED', NULL, @UpdatedAt)
+            """,
+            new { auction.SellerId, auction.Id, auction.UpdatedAt },
+            uow.Transaction, cancellationToken: ct));
+    }
 }
