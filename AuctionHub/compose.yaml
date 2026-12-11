@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: auctionhub
       POSTGRES_DB: auctionhub
     ports:
-      - 127.0.0.1:5432:5432
+      - 127.0.0.1:5423:5432
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auctionhub -d auctionhub"]
       interval: 2s
