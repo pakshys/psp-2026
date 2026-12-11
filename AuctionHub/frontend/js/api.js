@@ -4,8 +4,9 @@ function generateUUID() {
   return crypto.randomUUID();
 }
 
+
 function buildRequestHeaders(options) {
-  const headers = options.headers || {};
+  const headers = Object.assign({}, options.headers || {});
   const csrfToken = sessionStorage.getItem('csrfToken');
   const isMutation = options.method && options.method !== 'GET';
 
@@ -14,7 +15,7 @@ function buildRequestHeaders(options) {
   }
 
   const isJsonBody = options.body && !(options.body instanceof FormData);
-  if (isJsonBody) {
+  if (isJsonBody && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -40,15 +41,35 @@ async function apiRequest(path, options = {}) {
     fetchOptions.cache = 'no-store';
   }
 
-  const response = await fetch(API_BASE + path, fetchOptions);
+  let response;
+  try {
+    response = await fetch(API_BASE + path, fetchOptions);
+  } catch (netErr) {
+    const err = new Error(netErr?.message || 'Network request failed.');
+    err.code = 'NETWORK_ERROR';
+    err.status = 0;
+    throw err;
+  }
 
   if (response.status === 204) {
     return null;
   }
 
-  const data = await response.json();
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (parseErr) {
+    data = null;
+  }
+
   if (!response.ok) {
-    throw data.error || { code: 'UNKNOWN_ERROR', message: 'Request failed' };
+    const baseErr = data?.error || {
+      code: 'HTTP_' + response.status,
+      message: response.statusText || 'Request failed.'
+    };
+    const err = Object.assign(new Error(baseErr.message || 'Request failed.'), baseErr);
+    err.status = response.status;
+    throw err;
   }
 
   return data;
