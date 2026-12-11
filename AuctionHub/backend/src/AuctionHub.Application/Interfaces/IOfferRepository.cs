@@ -1,3 +1,5 @@
+namespace AuctionHub.Application.Interfaces;
+
 public interface IOfferRepository
 {
     Task SaveAcceptedAsync(Offer offer, long revision, string? bidAcceptedPayload, CancellationToken ct);

@@ -1,3 +1,5 @@
+namespace AuctionHub.Application.Interfaces;
+
 public sealed record StoredResponse(
     string Method, 
     string Path, 

@@ -6,8 +6,6 @@ using System.Text;
 using System.Text.Json;
 
 using AuctionHub.Application.Interfaces;
-using AuctionHub.Domain.Auctions;
-using AuctionHub.Domain.Auctions.Policies;
 
 namespace AuctionHub.Application.Services;
 

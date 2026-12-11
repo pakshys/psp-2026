@@ -1,3 +1,5 @@
+namespace AuctionHub.Application.Interfaces;
+
 public interface IIdempotencyStore
 {
     Task LockKeyAsync(Guid userId, Guid key, CancellationToken ct);

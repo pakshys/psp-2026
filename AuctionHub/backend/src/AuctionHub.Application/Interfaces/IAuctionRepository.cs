@@ -1,3 +1,5 @@
+namespace AuctionHub.Application.Interfaces;
+
 public interface IAuctionRepository
 {
     Task<AuctionSnapshot?> GetAsync(Guid auctionId, CancellationToken ct);
