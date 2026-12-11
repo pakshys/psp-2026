@@ -15,8 +15,6 @@ public sealed class ExceptionHandlingMiddleware(
         }
         catch (AppException ex)
         {
-            logger.LogWarning("{Code}: {Message}", ex.Code, ex.Message);
-
             // Validation details are a map of field names under "fields".
             object? details = ex.Code == ErrorCodes.ValidationError
                 ? new { fields = ex.Details }
