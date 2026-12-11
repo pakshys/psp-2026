@@ -7,6 +7,7 @@ function setLiveStatusText(message) {
 
 function connectRealtime(auctionIds, onUpdateCallback) {
   if (!currentUser) {
+    setLiveStatusText('Sign in for live updates');
     return null;
   }
 
