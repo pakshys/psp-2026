@@ -36,11 +36,11 @@ public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
         );
     }
 
-    public async Task<IEnumerable<Session>> GetAllActiveByUserIdAsync(Guid userId, DateTimeOffset now)
+    public async Task<List<Session>> GetAllActiveByUserIdAsync(Guid userId, DateTimeOffset now)
     {
         await using var connection = await db.OpenConnectionAsync();
 
-        return await connection.QueryAsync<Session>(
+        var sessions = await connection.QueryAsync<Session>(
             """
             SELECT id, user_id, token_hash, csrf_token_hash, created_at, expires_at, revoked_at, device_label
             FROM sessions
@@ -54,7 +54,8 @@ public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
                 Now = now
             }
         );
-        
+
+        return sessions.ToList();
     }
 
     public async Task<bool> RevokeAsync(Guid sessionId, Guid userId, DateTimeOffset now)
@@ -99,5 +100,39 @@ public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
         );
 
         return rowsAffected;
+    }
+
+    public async Task<bool> UpdateCsrfTokenHashAsync(Guid sessionId, string newHash)
+    {
+        await using var connection = await db.OpenConnectionAsync();
+
+        var rowsAffected = await connection.ExecuteAsync(
+            """
+            UPDATE sessions
+            SET csrf_token_hash = @NewHash
+            WHERE id = @SessionId
+            """,
+            new
+            {
+                NewHash = newHash,
+                SessionId = sessionId
+            }
+        );
+
+        return rowsAffected == 1;
+    }
+
+    public async Task<Session?> GetByIdAsync(Guid sessionId)
+    {
+        await using var connection = await db.OpenConnectionAsync();
+
+        return await connection.QuerySingleOrDefaultAsync<Session>(
+            """
+            SELECT id, user_id, token_hash, csrf_token_hash, created_at, expires_at, revoked_at, device_label
+            FROM sessions
+            WHERE id = @SessionId
+            """,
+            new { SessionId = sessionId }
+        );
     }
 }

@@ -20,14 +20,15 @@ public class IdentityService(
     private const int DisplayNameMaxLength = 50;
     private const int PasswordMinLength = 12;
     private const int PasswordMaxLength = 128;
+    private const int DeviceLabelMaxLength = 100;
     private static TimeSpan SessionLifetime = TimeSpan.FromDays(7);
     private const string emailPattern = @"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$";
 
     public async Task<AuthResult> RegisterAsync(RegisterInput input)
     {
         var email = NormalizeEmail(input.Email);
-        var displayName = (input.Email ?? "").Trim();
-        var password = (input.Password ?? "").Trim();
+        var displayName = (input.DisplayName ?? "").Trim();
+        var password = input.Password ?? "";
 
         var errors = ValidateRegistration(email, displayName, password);
         if (errors.Count > 0)
@@ -79,6 +80,7 @@ public class IdentityService(
     {
         var token = tokenGenerator.Generate();
         var csrfToken = tokenGenerator.Generate();
+        var label = NormalizeDeviceLabel(deviceLabel);
 
         var newSession = new Session
         {
@@ -89,7 +91,7 @@ public class IdentityService(
             CreatedAt = DateTimeOffset.UtcNow,
             ExpiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime),
             RevokedAt = null,
-            DeviceLabel = deviceLabel
+            DeviceLabel = label
         };
 
         await sessions.InsertAsync(newSession);
@@ -101,9 +103,84 @@ public class IdentityService(
             CsrfToken: csrfToken
         );
     }
-}
 
-// Registration, password verification, sessions, CSRF, blocked-account guards.
-// Trim email and lowercase before uniqueness checks
-// Display names 2-50 chars long, not unique.
-// Passwords 12-128 chars long.
+    private static string NormalizeDeviceLabel(string? label)
+    {
+        var trimmed = (label ?? "").Trim();
+        if (trimmed.Length == 0)
+            return "Unknown device";
+        if (trimmed.Length > DeviceLabelMaxLength)
+            return trimmed[..DeviceLabelMaxLength];
+        else
+            return trimmed;
+    }
+
+    public async Task<AuthResult> LoginAsync(LoginInput input)
+    {
+        var email = NormalizeEmail(input.Email);
+
+        var existingUser = await users.GetByEmailAsync(email);
+        if (existingUser == null)
+            throw new InvalidCredentialsException();
+
+        if (!passwordHasher.Verify(input.Password, existingUser.PasswordHash))
+            throw new InvalidCredentialsException();
+
+        if (existingUser.BlockedAt != null)
+            throw new AccountBlockedException();
+
+        return await CreateSessionAsync(existingUser, input.DeviceLabel);
+    }
+
+    public async Task<UserSession> AuthenticateAsync(string rawToken)
+    {
+        if (string.IsNullOrEmpty(rawToken))
+            throw new UnauthenticatedException();
+
+        var tokenHash = tokenGenerator.Hash(rawToken);
+
+        var existingSession = await sessions.GetByTokenHashAsync(tokenHash);
+        if (existingSession == null)
+            throw new UnauthenticatedException();
+
+        if (existingSession.RevokedAt != null || existingSession.ExpiresAt <= DateTimeOffset.UtcNow)
+            throw new UnauthenticatedException();
+
+        var user = await users.GetByIdAsync(existingSession.UserId);
+        if (user == null)
+            throw new UnauthenticatedException();
+        
+        if (user.BlockedAt != null)
+            throw new AccountBlockedException();
+
+        return new UserSession(User: user, Session: existingSession);
+    }
+
+    public async Task<string> RefreshCsrfTokenAsync(Guid sessionId)
+    {
+        var csrfToken = tokenGenerator.Generate();
+        var csrfTokenHash = tokenGenerator.Hash(csrfToken);
+
+        bool success = await sessions.UpdateCsrfTokenHashAsync(sessionId, csrfTokenHash);
+        if (!success)
+            throw new UnauthenticatedException();
+
+        return csrfToken;
+    }
+
+    public async Task LogoutAsync(Guid sessionId, Guid userId) =>
+        await sessions.RevokeAsync(sessionId, userId, DateTimeOffset.UtcNow);
+
+    public async Task<List<Session>> ListActiveSessionsAsync(Guid userId) =>
+        await sessions.GetAllActiveByUserIdAsync(userId, DateTimeOffset.UtcNow);
+
+    public async Task RevokeSessionAsync(Guid userId, Guid sessionId)
+    {
+        var session = await sessions.GetByIdAsync(sessionId);
+
+        if (session == null || session.UserId != userId)
+            throw new NotFoundException();
+
+        await sessions.RevokeAsync(sessionId, userId, DateTimeOffset.UtcNow);
+    }
+}
