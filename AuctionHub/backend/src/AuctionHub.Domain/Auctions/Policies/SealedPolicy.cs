@@ -11,19 +11,19 @@ public class SealedPolicy : IAuctionPolicy
         List<AuctionError> errors = new List<AuctionError>();
         if (config.MinimumOfferCents is null)
         {
-            errors.Add(AuctionError.Validation("minimum offer is required"));
+            errors.Add(AuctionError.Validation("minimum offer is required", "pricing.minimumOfferCents"));
         }
         else if (config.MinimumOfferCents <= 0 || config.MinimumOfferCents > AuctionLimits.MaxPriceCents)
         {
-            errors.Add(AuctionError.Validation($"minimum offer must be between 1 and {AuctionLimits.MaxPriceCents}"));
+            errors.Add(AuctionError.Validation($"minimum offer must be between 1 and {AuctionLimits.MaxPriceCents}", "pricing.minimumOfferCents"));
         }
 
         // Fields of other auction types must stay empty
-        PriceConfigChecks.RejectIfSet(config.StartingPriceCents, "starting price", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.IncrementCents, "increment", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.FloorPriceCents, "floor price", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.DecrementCents, "decrement", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.StepSeconds, "step seconds", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.StartingPriceCents, "starting price", "pricing.startingPriceCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.IncrementCents, "increment", "pricing.incrementCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.FloorPriceCents, "floor price", "pricing.floorPriceCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.DecrementCents, "decrement", "pricing.decrementCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.StepSeconds, "step seconds", "pricing.stepSeconds", Type, errors);
 
         return errors;
     }

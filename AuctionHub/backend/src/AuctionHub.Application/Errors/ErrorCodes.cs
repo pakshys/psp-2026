@@ -10,4 +10,5 @@ public static class ErrorCodes
     public const string AccountBlocked = "ACCOUNT_BLOCKED";
     public const string InternalError = "INTERNAL_ERROR";
     public const string NotFound = "NOT_FOUND";
+    public const string InvalidState = "INVALID_STATE";
 }
