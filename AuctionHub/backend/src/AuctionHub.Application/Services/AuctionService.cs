@@ -2,6 +2,7 @@
 
 using AuctionHub.Application.Errors;
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Models;
 
 namespace AuctionHub.Application.Services;
 
@@ -28,6 +29,35 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserR
         Auction auction = Auction.CreateDraft(sellerId, type, now);
         AuctionErrors.ThrowIfError(auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now));
         await auctions.InsertAsync(auction);
+        await uow.CommitAsync(ct);
+        return auction;
+    }
+
+    public async Task<Auction> UpdateDraftAsync(Guid auctionId, Guid userId, DraftPatch patch, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+
+        if (!await users.LockForParticipationAsync(userId, ct))
+        {
+            throw new AccountBlockedException();
+        }
+        Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
+        var now = await uow.GetDbTimeAsync(ct);
+
+        AuctionPriceConfig pricing = patch.Pricing.IsSet
+            ? patch.Pricing.Value ?? new AuctionPriceConfig()
+            : auction.PriceConfig;
+
+        AuctionErrors.ThrowIfError(auction.UpdateDraft(
+            patch.Title.Or(auction.Title),
+            patch.Description.Or(auction.Description),
+            patch.Category.Or(auction.Category),
+            patch.StartAt.Or(auction.StartAt),
+            patch.EndAt.Or(auction.EndAt),
+            pricing,
+            now));
+
+        await auctions.UpdateDraftAsync(auction, ct);
         await uow.CommitAsync(ct);
         return auction;
     }
