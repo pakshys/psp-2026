@@ -1,50 +1,50 @@
-self.addEventListener('install', () => {
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
-
 self.addEventListener('push', (event) => {
-  let title = 'AuctionHub';
-  let body = 'You have a new auction update.';
-  let auctionId = '';
+  let payload = {
+    title: 'AuctionHub Alert',
+    body: 'You have a new update on AuctionHub.',
+    auctionId: null
+  };
 
   if (event.data) {
     try {
-      const payload = event.data.json();
-      if (payload.title) {
-        title = payload.title;
-      }
-      if (payload.body) {
-        body = payload.body;
-      }
-      if (payload.auctionId) {
-        auctionId = payload.auctionId;
-      }
+      const parsed = event.data.json();
+      payload = Object.assign(payload, parsed);
     } catch (err) {
-      const text = event.data.text();
-      if (text) {
-        body = text;
-      }
+      payload.body = event.data.text() || payload.body;
     }
   }
 
-  const options = {
-    body: body,
-    data: { auctionId: auctionId }
-  };
+  const targetUrl = payload.auctionId
+    ? `/pages/auction.html?id=${encodeURIComponent(payload.auctionId)}`
+    : '/pages/inbox.html';
 
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      data: { url: targetUrl }
+    })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const auctionId = event.notification.data && event.notification.data.auctionId;
-  const targetUrl = auctionId
-    ? '/pages/auction.html?id=' + auctionId
-    : '/pages/inbox.html';
+  const targetUrl = event.notification?.data?.url || '/pages/inbox.html';
 
-  event.waitUntil(self.clients.openWindow(targetUrl));
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) {
+            return client.navigate(targetUrl);
+          }
+          return client;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return null;
+    })
+  );
 });
