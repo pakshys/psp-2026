@@ -53,10 +53,12 @@ public class UnitOfWork(NpgsqlDataSource db) : IUnitOfWork, IAsyncDisposable
         }
 
         var command = new CommandDefinition(
-            "SELECT clock_timestamp()",
+            "SELECT clock_timestamp() AT TIME ZONE 'UTC'",
             transaction: transaction,
             cancellationToken: ct);
-        return await connection.QuerySingleAsync<DateTimeOffset>(command);
+
+        var utc = await connection.QuerySingleAsync<DateTime>(command);
+        return new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
     }
     public NpgsqlConnection Connection =>
         connection ?? throw new InvalidOperationException("The connection is not established");

@@ -1,5 +1,7 @@
+using AuctionHub.Api;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Domain.Accounts;
+using Microsoft.AspNetCore.Mvc;
 using AuctionHub.Infrastructure.Persistence;
 using AuctionHub.Infrastructure.Repositories;
 using AuctionHub.Infrastructure.Utilities;
@@ -45,6 +47,29 @@ builder.Services.AddScoped<AuctionHub.Application.Services.OfferService>();
 builder.Services.AddScoped<IAuctionPolicy, AscendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, DescendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, SealedPolicy>();
+builder.Services.AddScoped<IIdentityService, AuctionHub.Api.Services.IdentityService>();
+builder.Services.AddAuthorization();
+
+builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
+    {
+        var fields = context.ModelState
+            .Where(x => x.Value?.Errors.Count > 0)
+            .ToDictionary(
+                x => x.Key,
+                x => string.Join(" ", x.Value!.Errors.Select(e =>
+                    string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid value." : e.ErrorMessage)));
+
+        var details = new Dictionary<string, object> { ["fields"] = fields };
+        var traceId = context.HttpContext.TraceIdentifier;
+        var body = new AuctionHub.Api.Contracts.Common.ErrorResponse(
+            new AuctionHub.Api.Contracts.Common.ErrorInfo("VALIDATION_ERROR", "Request validation failed.", details, traceId),
+            DateTimeOffset.UtcNow);
+
+        return new BadRequestObjectResult(body);
+    };
+});
 
 var app = builder.Build();
 
@@ -54,6 +79,8 @@ if (app.Environment.IsDevelopment())
     DbSetup.Seed(connectionString);
     app.MapOpenApi();
 }
+
+app.UseMiddleware<AuctionHub.Api.Middleware.ExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
 
