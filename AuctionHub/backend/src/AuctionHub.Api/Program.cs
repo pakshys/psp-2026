@@ -12,6 +12,7 @@ using Dapper;
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
 using Npgsql;
+using AuctionHub.Infrastructure.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -50,6 +51,8 @@ builder.Services.AddScoped<AuctionService>();
 builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
 builder.Services.AddControllers();
+
+builder.Services.AddHealthChecks().AddCheck<HealthCheck>("database");
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
