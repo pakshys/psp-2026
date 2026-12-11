@@ -9,4 +9,5 @@ public interface IAuctionRepository
     Task<Auction?> GetAuctionForUpdateAsync(Guid auctionId, CancellationToken ct);
     Task<AuctionPriceConfig?> GetPriceConfigAsync(Guid auctionId, CancellationToken ct);
     Task InsertAsync(Auction auction);
+    Task UpdateDraftAsync(Auction auction, CancellationToken ct);
 }
