@@ -1,9 +1,7 @@
 let isRegisterMode = false;
 
 function showError(message) {
-  const errorBox = document.getElementById('error-box');
-  errorBox.textContent = message;
-  errorBox.classList.remove('hidden');
+  showNotice('error-box', message, true);
 }
 
 function hideError() {
@@ -12,10 +10,17 @@ function hideError() {
 
 function getReturnUrl() {
   const raw = new URLSearchParams(window.location.search).get('return');
-  if (!raw || raw.startsWith('http') || raw.startsWith('//')) {
-    return '../index.html';
+  if (raw) {
+    try {
+      const url = new URL(raw, window.location.href);
+      if (url.origin === window.location.origin) {
+        return url.pathname + url.search;
+      }
+    } catch (err) {
+      // Fall through to default page
+    }
   }
-  return raw;
+  return '/index.html';
 }
 
 function toggleAuthMode() {
@@ -24,6 +29,7 @@ function toggleAuthMode() {
 
   const nameGroup = document.getElementById('name-group');
   const nameInput = document.getElementById('displayName');
+  const passwordInput = document.getElementById('password');
   const confirmGroup = document.getElementById('confirm-group');
   const confirmInput = document.getElementById('confirmPassword');
 
@@ -31,6 +37,7 @@ function toggleAuthMode() {
     document.getElementById('form-title').textContent = 'Create Account';
     document.getElementById('submit-btn').textContent = 'Create Account';
     document.getElementById('toggle-mode-btn').textContent = 'Already have an account? Sign In';
+    passwordInput.setAttribute('autocomplete', 'new-password');
     nameGroup.classList.remove('hidden');
     confirmGroup.classList.remove('hidden');
     nameInput.required = true;
@@ -39,6 +46,7 @@ function toggleAuthMode() {
     document.getElementById('form-title').textContent = 'Sign In';
     document.getElementById('submit-btn').textContent = 'Sign In';
     document.getElementById('toggle-mode-btn').textContent = 'Need an account? Register';
+    passwordInput.setAttribute('autocomplete', 'current-password');
     nameGroup.classList.add('hidden');
     confirmGroup.classList.add('hidden');
     nameInput.required = false;
@@ -68,11 +76,10 @@ async function handleAuthSubmit(event) {
   const endpoint = isRegisterMode ? '/auth/register' : '/auth/login';
 
   try {
-    const data = await apiRequest(endpoint, { method: 'POST', body: payload });
-    sessionStorage.setItem('csrfToken', data.csrfToken);
+    await apiRequest(endpoint, { method: 'POST', body: payload });
     window.location.href = getReturnUrl();
   } catch (err) {
-    showError(err.message || 'Authentication failed');
+    showError(err?.message || 'Authentication failed');
   }
 }
 
