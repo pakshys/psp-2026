@@ -1,3 +1,7 @@
+function showAdminMessage(text, isError = false) {
+  showNotice('admin-msg', text, isError);
+}
+
 function renderUserRow(user) {
   const statusBadge = user.blockedAt
     ? '<span class="tag tag-cancelled">BLOCKED</span>'
@@ -6,17 +10,17 @@ function renderUserRow(user) {
   let actionButton = '—';
   if (user.role !== 'ADMIN') {
     if (user.blockedAt) {
-      actionButton = `<button class="btn btn-secondary unblock-user-btn" data-id="${user.id}">Unblock</button>`;
+      actionButton = `<button type="button" class="btn btn-secondary unblock-user-btn" data-id="${escapeHtml(user.id)}">Unblock</button>`;
     } else {
-      actionButton = `<button class="btn btn-danger block-user-btn" data-id="${user.id}">Block</button>`;
+      actionButton = `<button type="button" class="btn btn-danger block-user-btn" data-id="${escapeHtml(user.id)}">Block</button>`;
     }
   }
 
   return `
     <tr>
-      <td>${user.displayName}</td>
-      <td>${user.email}</td>
-      <td>${user.role}</td>
+      <td>${escapeHtml(user.displayName)}</td>
+      <td>${escapeHtml(user.email)}</td>
+      <td>${escapeHtml(user.role)}</td>
       <td>${statusBadge}</td>
       <td>${actionButton}</td>
     </tr>
@@ -24,12 +28,12 @@ function renderUserRow(user) {
 }
 
 async function loadUsers() {
-  const data = await apiRequest('/admin/users');
-  let rowsHtml = '';
-  for (const user of data.items) {
-    rowsHtml += renderUserRow(user);
+  try {
+    const data = await apiRequest('/admin/users');
+    document.getElementById('admin-users-body').innerHTML = (data.items || []).map(renderUserRow).join('');
+  } catch (err) {
+    showAdminMessage(err?.message || 'Could not load users.', true);
   }
-  document.getElementById('admin-users-body').innerHTML = rowsHtml;
 }
 
 async function blockUser(userId) {
@@ -37,18 +41,26 @@ async function blockUser(userId) {
   if (!reason) {
     return;
   }
-  await apiRequest(`/admin/users/${userId}/block`, { method: 'PUT', body: { reason } });
-  await loadUsers();
-  await loadAudit();
+  try {
+    await apiRequest(`/admin/users/${encodeURIComponent(userId)}/block`, { method: 'PUT', body: { reason } });
+    showAdminMessage('User blocked.');
+    await Promise.all([loadUsers(), loadAudit()]);
+  } catch (err) {
+    showAdminMessage(err?.message || 'Could not block user.', true);
+  }
 }
 
 async function unblockUser(userId) {
   if (!confirm('Unblock this user?')) {
     return;
   }
-  await apiRequest(`/admin/users/${userId}/block`, { method: 'DELETE' });
-  await loadUsers();
-  await loadAudit();
+  try {
+    await apiRequest(`/admin/users/${encodeURIComponent(userId)}/block`, { method: 'DELETE' });
+    showAdminMessage('User unblocked.');
+    await Promise.all([loadUsers(), loadAudit()]);
+  } catch (err) {
+    showAdminMessage(err?.message || 'Could not unblock user.', true);
+  }
 }
 
 function renderAuditRow(entry) {
@@ -58,22 +70,22 @@ function renderAuditRow(entry) {
 
   return `
     <tr>
-      <td><strong>${entry.action}</strong></td>
-      <td class="audit-id-cell">${actor}</td>
-      <td class="audit-id-cell">${target}</td>
-      <td>${reason}</td>
-      <td>${formatTime(entry.createdAt)}</td>
+      <td><strong>${escapeHtml(entry.action)}</strong></td>
+      <td class="audit-id-cell">${escapeHtml(actor)}</td>
+      <td class="audit-id-cell">${escapeHtml(target)}</td>
+      <td>${escapeHtml(reason)}</td>
+      <td>${escapeHtml(formatTime(entry.createdAt))}</td>
     </tr>
   `;
 }
 
 async function loadAudit() {
-  const data = await apiRequest('/admin/audit');
-  let rowsHtml = '';
-  for (const entry of data.items) {
-    rowsHtml += renderAuditRow(entry);
+  try {
+    const data = await apiRequest('/admin/audit');
+    document.getElementById('admin-audit-body').innerHTML = (data.items || []).map(renderAuditRow).join('');
+  } catch (err) {
+    showAdminMessage(err?.message || 'Could not load audit trail.', true);
   }
-  document.getElementById('admin-audit-body').innerHTML = rowsHtml;
 }
 
 function handleUsersTableClick(event) {
@@ -95,13 +107,14 @@ function setupPageEvents() {
 
 async function startPage() {
   setupPageEvents();
-  await initNavigation('admin');
-  if (!currentUser || currentUser.role !== 'ADMIN') {
-    window.location.href = '../index.html';
+  if (!(await requireLogin('admin'))) {
     return;
   }
-  await loadUsers();
-  await loadAudit();
+  if (currentUser.role !== 'ADMIN') {
+    window.location.href = '/index.html';
+    return;
+  }
+  await Promise.all([loadUsers(), loadAudit()]);
 }
 
 startPage();

@@ -1,51 +1,69 @@
 let unreadOnly = false;
 
+function updateFilterButtons() {
+  document.getElementById('filter-all').className = unreadOnly ? 'btn btn-tertiary' : 'btn btn-primary';
+  document.getElementById('filter-unread').className = unreadOnly ? 'btn btn-primary' : 'btn btn-tertiary';
+}
+
 function renderNotificationCard(notif) {
   const stateClass = notif.readAt ? 'notif-card-read' : 'notif-card-unread';
-  let markReadButton = '';
-
-  if (!notif.readAt) {
-    markReadButton = `<button class="btn btn-tertiary mark-read-btn" data-id="${notif.id}">Mark Read</button>`;
-  }
+  const markReadButton = !notif.readAt
+    ? `<button type="button" class="btn btn-tertiary mark-read-btn" data-id="${escapeHtml(notif.id)}">Mark Read</button>`
+    : '';
+  const openAuctionButton = notif.auctionId
+    ? `<button type="button" class="btn btn-primary open-notif-btn" data-id="${escapeHtml(notif.id)}" data-auction-id="${escapeHtml(notif.auctionId)}">Open Auction</button>`
+    : '';
 
   return `
     <div class="tile notif-card ${stateClass}">
       <div class="notif-card-header">
-        <strong>${notif.title}</strong>
-        <span class="notif-card-time">${formatTime(notif.createdAt)}</span>
+        <strong>${escapeHtml(notif.title)}</strong>
+        <span class="notif-card-time">${escapeHtml(formatTime(notif.createdAt))}</span>
       </div>
-      <p class="notif-card-body">${notif.body}</p>
-      <button class="btn btn-primary open-notif-btn" data-id="${notif.id}" data-auction-id="${notif.auctionId}">Open Auction</button>
+      <p class="notif-card-body">${escapeHtml(notif.body)}</p>
+      ${openAuctionButton}
       ${markReadButton}
     </div>
   `;
 }
 
 async function loadNotifications() {
-  const data = await apiRequest(`/notifications?unreadOnly=${unreadOnly}`);
+  updateFilterButtons();
   const listEl = document.getElementById('notif-list');
-
-  if (data.items.length === 0) {
-    listEl.innerHTML = '<div class="tile">No notifications to display.</div>';
-    return;
+  try {
+    const data = await apiRequest(`/notifications?unreadOnly=${unreadOnly}`);
+    if (!data.items || data.items.length === 0) {
+      listEl.innerHTML = '<div class="tile">No notifications to display.</div>';
+      return;
+    }
+    listEl.innerHTML = data.items.map(renderNotificationCard).join('');
+  } catch (err) {
+    listEl.innerHTML =
+      `<div class="tile notification-banner notification-error">${escapeHtml(err?.message || 'Could not load notifications.')}</div>`;
   }
-
-  let html = '';
-  for (const notif of data.items) {
-    html += renderNotificationCard(notif);
-  }
-  listEl.innerHTML = html;
 }
 
 async function markRead(id) {
-  await apiRequest(`/notifications/${id}/read`, { method: 'PUT', body: {} });
-  await updateUnreadCount();
-  await loadNotifications();
+  try {
+    await apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PUT', body: {} });
+    await updateUnreadCount();
+    await loadNotifications();
+  } catch (err) {
+    showNotice('notif-list', err?.message || 'Could not mark notification as read.', true);
+  }
 }
 
 async function openNotification(id, auctionId) {
-  await apiRequest(`/notifications/${id}/read`, { method: 'PUT', body: {} });
-  window.location.href = `auction.html?id=${auctionId}`;
+  if (!auctionId || auctionId === 'null') {
+    return;
+  }
+  try {
+    await apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PUT', body: {} });
+  } catch (err) {
+    // Still navigate to the auction page
+  } finally {
+    window.location.href = `/pages/auction.html?id=${encodeURIComponent(auctionId)}`;
+  }
 }
 
 function handleNotificationListClick(event) {
@@ -77,9 +95,7 @@ function setupPageEvents() {
 
 async function startPage() {
   setupPageEvents();
-  await initNavigation('inbox');
-  if (!currentUser) {
-    window.location.href = 'login.html?return=inbox.html';
+  if (!(await requireLogin('inbox'))) {
     return;
   }
   await loadNotifications();

@@ -1,7 +1,5 @@
 function showAccountMessage(text, isError = false) {
-  const box = document.getElementById('account-msg');
-  box.textContent = text;
-  box.className = isError ? 'notification-banner notification-error' : 'notification-banner notification-success';
+  showNotice('account-msg', text, isError);
 }
 
 function renderProfile() {
@@ -11,8 +9,8 @@ function renderProfile() {
   }
   box.innerHTML = `
     <h2>Profile</h2>
-    <p><strong>Display Name:</strong> ${currentUser.displayName}</p>
-    <p><strong>Email:</strong> ${currentUser.email}</p>
+    <p><strong>Display Name:</strong> ${escapeHtml(currentUser.displayName)}</p>
+    <p><strong>Email:</strong> ${escapeHtml(currentUser.email)}</p>
   `;
 }
 
@@ -25,18 +23,6 @@ function urlBase64ToUint8Array(base64String) {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
-}
-
-function arrayBufferToBase64Url(buffer) {
-  if (!buffer) {
-    return '';
-  }
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return window.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 async function refreshPushStatusText() {
@@ -64,7 +50,7 @@ async function enablePush() {
     }
 
     const keyData = await apiRequest('/push/public-key');
-    const reg = await navigator.serviceWorker.register('../sw.js');
+    const reg = await navigator.serviceWorker.register('/sw.js');
     const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
@@ -76,18 +62,17 @@ async function enablePush() {
       body: {
         endpoint: subJson.endpoint,
         keys: {
-          p256dh: subJson.keys ? subJson.keys.p256dh : arrayBufferToBase64Url(sub.getKey('p256dh')),
-          auth: subJson.keys ? subJson.keys.auth : arrayBufferToBase64Url(sub.getKey('auth'))
+          p256dh: subJson.keys?.p256dh || '',
+          auth: subJson.keys?.auth || ''
         },
         deviceLabel: navigator.userAgent.slice(0, 60)
       }
     });
 
     showAccountMessage('Push enabled on this browser.');
-    await refreshPushStatusText();
-    await loadPushSubscriptions();
+    await Promise.all([refreshPushStatusText(), loadPushSubscriptions()]);
   } catch (err) {
-    showAccountMessage(err.message || 'Could not enable push.', true);
+    showAccountMessage(err?.message || 'Could not enable push.', true);
   }
 }
 
@@ -98,19 +83,17 @@ async function disablePush() {
       const sub = reg ? await reg.pushManager.getSubscription() : null;
       if (sub) {
         const listData = await apiRequest('/push/subscriptions');
-        for (const item of listData.items || []) {
-          if (item.endpoint === sub.endpoint) {
-            await apiRequest(`/push/subscriptions/${item.id}`, { method: 'DELETE' });
-          }
+        const matched = (listData.items || []).find((item) => item.endpoint === sub.endpoint);
+        if (matched) {
+          await apiRequest(`/push/subscriptions/${encodeURIComponent(matched.id)}`, { method: 'DELETE' });
         }
         await sub.unsubscribe();
       }
     }
     showAccountMessage('Push disabled on this browser.');
-    await refreshPushStatusText();
-    await loadPushSubscriptions();
+    await Promise.all([refreshPushStatusText(), loadPushSubscriptions()]);
   } catch (err) {
-    showAccountMessage(err.message || 'Could not disable push.', true);
+    showAccountMessage(err?.message || 'Could not disable push.', true);
   }
 }
 
@@ -124,73 +107,90 @@ async function loadPushSubscriptions() {
       return;
     }
 
-    let html = '';
-    for (const item of items) {
-      const status = item.disabledAt ? 'Disabled' : 'Active';
-      html += `
-        <tr>
-          <td>${item.deviceLabel || 'Browser'}</td>
-          <td>${formatTime(item.createdAt)}</td>
-          <td>${status}</td>
-          <td><button class="btn btn-danger remove-sub-btn" data-id="${item.id}">Remove</button></td>
-        </tr>
-      `;
-    }
-    tbody.innerHTML = html;
+    tbody.innerHTML = items
+      .map((item) => {
+        const status = item.disabledAt ? 'Disabled' : 'Active';
+        return `
+          <tr>
+            <td>${escapeHtml(item.deviceLabel || 'Browser')}</td>
+            <td>${escapeHtml(formatTime(item.createdAt))}</td>
+            <td>${escapeHtml(status)}</td>
+            <td><button type="button" class="btn btn-danger remove-sub-btn" data-id="${escapeHtml(item.id)}">Remove</button></td>
+          </tr>
+        `;
+      })
+      .join('');
   } catch (err) {
-    tbody.innerHTML = '<tr><td colspan="4">Could not load push subscriptions.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="4">${escapeHtml(err?.message || 'Could not load push subscriptions.')}</td></tr>`;
   }
 }
 
 async function removeSubscription(id) {
-  await apiRequest(`/push/subscriptions/${id}`, { method: 'DELETE' });
-  await loadPushSubscriptions();
-  await refreshPushStatusText();
+  try {
+    await apiRequest(`/push/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    showAccountMessage('Subscription removed.');
+    await Promise.all([loadPushSubscriptions(), refreshPushStatusText()]);
+  } catch (err) {
+    showAccountMessage(err?.message || 'Could not remove subscription.', true);
+  }
 }
 
 async function loadSessions() {
   const tbody = document.getElementById('account-sessions-body');
-  const data = await apiRequest('/sessions');
-  const items = data.items || [];
+  try {
+    const data = await apiRequest('/sessions');
+    const items = data.items || [];
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="3">No active sessions found.</td></tr>';
+      return;
+    }
 
-  let html = '';
-  for (const session of items) {
-    const currentLabel = session.isCurrent ? '<strong>(Current)</strong>' : '';
-    const actionCell = session.isCurrent
-      ? 'Active'
-      : `<button class="btn btn-danger revoke-session-btn" data-id="${session.id}">Revoke</button>`;
+    tbody.innerHTML = items
+      .map((session) => {
+        const currentLabel = session.isCurrent ? '<strong>(Current)</strong>' : '';
+        const actionCell = session.isCurrent
+          ? 'Active'
+          : `<button type="button" class="btn btn-danger revoke-session-btn" data-id="${escapeHtml(session.id)}">Revoke</button>`;
 
-    html += `
-      <tr>
-        <td>${session.deviceLabel} ${currentLabel}</td>
-        <td>${formatTime(session.createdAt)}</td>
-        <td>${actionCell}</td>
-      </tr>
-    `;
+        return `
+          <tr>
+            <td>${escapeHtml(session.deviceLabel)} ${currentLabel}</td>
+            <td>${escapeHtml(formatTime(session.createdAt))}</td>
+            <td>${actionCell}</td>
+          </tr>
+        `;
+      })
+      .join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="3">${escapeHtml(err?.message || 'Could not load sessions.')}</td></tr>`;
   }
-  tbody.innerHTML = html;
 }
 
 async function revokeSession(id) {
   if (!confirm('Revoke this device session?')) {
     return;
   }
-  await apiRequest(`/sessions/${id}`, { method: 'DELETE' });
-  await loadSessions();
+  try {
+    await apiRequest(`/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    showAccountMessage('Session revoked.');
+    await loadSessions();
+  } catch (err) {
+    showAccountMessage(err?.message || 'Could not revoke session.', true);
+  }
 }
 
 function setupPageEvents() {
   document.getElementById('enable-push-btn').addEventListener('click', enablePush);
   document.getElementById('disable-push-btn').addEventListener('click', disablePush);
 
-  document.getElementById('push-subs-body').addEventListener('click', event => {
+  document.getElementById('push-subs-body').addEventListener('click', (event) => {
     const btn = event.target.closest('.remove-sub-btn');
     if (btn) {
       removeSubscription(btn.dataset.id);
     }
   });
 
-  document.getElementById('account-sessions-body').addEventListener('click', event => {
+  document.getElementById('account-sessions-body').addEventListener('click', (event) => {
     const btn = event.target.closest('.revoke-session-btn');
     if (btn) {
       revokeSession(btn.dataset.id);
@@ -200,15 +200,11 @@ function setupPageEvents() {
 
 async function startPage() {
   setupPageEvents();
-  await initNavigation('account');
-  if (!currentUser) {
-    window.location.href = 'login.html?return=account.html';
+  if (!(await requireLogin('account'))) {
     return;
   }
   renderProfile();
-  await refreshPushStatusText();
-  await loadPushSubscriptions();
-  await loadSessions();
+  await Promise.all([refreshPushStatusText(), loadPushSubscriptions(), loadSessions()]);
 }
 
 startPage();
