@@ -1,0 +1,6 @@
+public interface IAuctionRepository
+{
+    Task<AuctionSnapshot?> GetAsync(Guid auctionId, CancellationToken ct);
+    Task<AuctionSnapshot?> GetForUpdateAsync(Guid auctionId, CancellationToken ct);
+    Task<AuctionPriceConfig?> GetPriceConfigAsync(Guid auctionId, CancellationToken ct);
+}

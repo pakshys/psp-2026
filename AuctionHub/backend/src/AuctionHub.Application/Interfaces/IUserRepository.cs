@@ -10,4 +10,5 @@ public interface IUserRepository
     Task<bool> BlockAsync(Guid id, DateTimeOffset now);
     Task<bool> UnblockAsync(Guid id);
     Task<IEnumerable<User>> GetAllAsync();
+    Task<bool> LockForParticipationAsync(Guid userId, CancellationToken ct);
 }
