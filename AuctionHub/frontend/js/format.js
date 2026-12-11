@@ -1,9 +1,21 @@
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+
 function formatEur(cents) {
-  if (cents === null || cents === undefined) {
+  if (cents === null || cents === undefined || Number.isNaN(Number(cents))) {
     return '—';
   }
-  const euros = (cents / 100).toFixed(2);
-  return '€' + euros;
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency: 'EUR'
+  }).format(Number(cents) / 100);
 }
 
 function formatTime(isoString) {
@@ -20,17 +32,16 @@ function formatTime(isoString) {
   });
 }
 
-function formatCountdown(targetIso, nowIso) {
+function formatCountdown(targetIso, nowMs = Date.now()) {
   if (!targetIso) {
     return '—';
   }
   const targetMs = new Date(targetIso).getTime();
-  const baseMs = nowIso ? new Date(nowIso).getTime() : Date.now();
-  if (Number.isNaN(targetMs) || Number.isNaN(baseMs)) {
+  if (Number.isNaN(targetMs) || Number.isNaN(nowMs)) {
     return '—';
   }
 
-  const diffSeconds = Math.max(0, Math.floor((targetMs - baseMs) / 1000));
+  const diffSeconds = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
   const days = Math.floor(diffSeconds / 86400);
   const hours = Math.floor((diffSeconds % 86400) / 3600);
   const minutes = Math.floor((diffSeconds % 3600) / 60);
@@ -52,17 +63,21 @@ function centsToEurosText(cents) {
   return (cents / 100).toFixed(2);
 }
 
-function eurosToCents(inputId) {
-  const rawValue = document.getElementById(inputId).value;
-  const numberValue = parseFloat(rawValue || 0);
+function parseEurosStringToCents(rawValue) {
+  const trimmed = String(rawValue ?? '').trim();
+  if (!trimmed) {
+    return null;
+  }
+  const numberValue = Number(trimmed);
+  if (!Number.isFinite(numberValue)) {
+    return null;
+  }
   return Math.round(numberValue * 100);
 }
 
-function padTwoDigits(num) {
-  if (num < 10) {
-    return '0' + num;
-  }
-  return String(num);
+function eurosToCents(inputId) {
+  const el = document.getElementById(inputId);
+  return parseEurosStringToCents(el ? el.value : '');
 }
 
 function isoToLocalInput(isoString) {
@@ -76,11 +91,11 @@ function isoToLocalInput(isoString) {
   }
 
   const year = date.getFullYear();
-  const month = padTwoDigits(date.getMonth() + 1);
-  const day = padTwoDigits(date.getDate());
-  const hours = padTwoDigits(date.getHours());
-  const minutes = padTwoDigits(date.getMinutes());
-  return year + '-' + month + '-' + day + 'T' + hours + ':' + minutes;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
 }
 
 function getImageItems(images) {
@@ -97,4 +112,13 @@ function getImageItems(images) {
     }
   }
   return result;
+}
+
+function showNotice(boxId, text, isError = false) {
+  const box = document.getElementById(boxId);
+  if (!box) {
+    return;
+  }
+  box.textContent = text;
+  box.className = 'notification-banner ' + (isError ? 'notification-error' : 'notification-success');
 }
