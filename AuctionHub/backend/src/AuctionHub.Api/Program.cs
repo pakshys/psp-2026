@@ -11,7 +11,7 @@ using AuctionHub.Infrastructure.Utilities;
 using Dapper;
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
-using AuctionHub.Api.Middleware;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,6 +44,7 @@ builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<IAuctionRepository, AuctionRepository>();
 builder.Services.AddScoped<IdentityService>();
 builder.Services.AddScoped<AuctionService>();
 builder.Services.AddScoped<UnitOfWork>();
@@ -52,7 +53,7 @@ builder.Services.AddControllers();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddScoped<OfferService>();
+builder.Services.AddScoped<AuctionHub.Application.Services.OfferService>();
 builder.Services.AddScoped<IAuctionPolicy, AscendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, DescendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, SealedPolicy>();
@@ -142,7 +143,7 @@ if (app.Environment.IsDevelopment())
 
 }
 
-app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseMiddleware<AuctionHub.Api.Middleware.ExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
 

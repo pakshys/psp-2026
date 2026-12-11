@@ -1,9 +1,13 @@
-namespace AuctionHub.Api.Contracts.Auth;
+using System.ComponentModel.DataAnnotations;
+
+namespace AuctionHub.Api;
 
 public record LoginRequest
 {
-    public string? Email { get; init; }
-    public string? Password { get; init; }
+    [Required, EmailAddress]
+    public required string Email { get; init; }
 
-    public override string ToString() => "LoginRequest";
+    [Required]
+    [DataType(DataType.Password)]
+    public required string Password { get; init; }
 }
