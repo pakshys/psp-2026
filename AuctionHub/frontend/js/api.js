@@ -69,6 +69,7 @@ async function apiRequest(path, options = {}) {
     };
     const err = Object.assign(new Error(baseErr.message || 'Request failed.'), baseErr);
     err.status = response.status;
+    err.fields = baseErr.details?.fields || null;
     throw err;
   }
 
