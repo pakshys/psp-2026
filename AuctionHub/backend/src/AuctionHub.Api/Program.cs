@@ -49,6 +49,8 @@ builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddSingleton<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
+builder.Services.AddScoped<WatchlistService>();
 builder.Services.AddScoped<IdentityService>();
 builder.Services.AddScoped<AuctionService>();
 builder.Services.AddScoped<UnitOfWork>();

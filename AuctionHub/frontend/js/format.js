@@ -122,3 +122,8 @@ function showNotice(boxId, text, isError = false) {
   box.textContent = text;
   box.className = 'notification-banner ' + (isError ? 'notification-error' : 'notification-success');
 }
+
+function capitalizeFirst(text) {
+  const str = String(text || '');
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}

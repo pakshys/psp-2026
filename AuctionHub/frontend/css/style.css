@@ -478,3 +478,16 @@ th {
 .audit-id-cell {
   font-size: 12px;
 }
+
+.field-error {
+  color: #da1e28;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.form-group input.invalid,
+.form-group select.invalid,
+.form-group textarea.invalid {
+  outline: 2px solid #da1e28;
+  outline-offset: -2px;
+}
