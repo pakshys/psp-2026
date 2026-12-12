@@ -1,10 +1,12 @@
 // Section 4.2, 4.3, 6.1, 7.3, 5.2
 
+using AuctionHub.Application.Errors;
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Models;
 
 namespace AuctionHub.Application.Services;
 
-public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions)
+public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users)
 {
     public async Task<Auction> CreateDraftAsync
     (
@@ -19,11 +21,63 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions)
         CancellationToken ct)
     {
         await uow.BeginAsync(ct);
+        if (!await users.LockForParticipationAsync(sellerId, ct))
+        {
+            throw new AccountBlockedException();
+        }
         var now = await uow.GetDbTimeAsync(ct);
         Auction auction = Auction.CreateDraft(sellerId, type, now);
-        auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now);
+        AuctionErrors.ThrowIfError(auction.UpdateDraft(title, description, category, startAt, endAt, pricing, now));
         await auctions.InsertAsync(auction);
         await uow.CommitAsync(ct);
+        return auction;
+    }
+
+    public async Task<Auction> UpdateDraftAsync(Guid auctionId, Guid userId, DraftPatch patch, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+
+        if (!await users.LockForParticipationAsync(userId, ct))
+        {
+            throw new AccountBlockedException();
+        }
+        Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
+        var now = await uow.GetDbTimeAsync(ct);
+
+        AuctionPriceConfig pricing = patch.Pricing.IsSet
+            ? patch.Pricing.Value ?? new AuctionPriceConfig()
+            : auction.PriceConfig;
+
+        AuctionErrors.ThrowIfError(auction.UpdateDraft(
+            patch.Title.Or(auction.Title),
+            patch.Description.Or(auction.Description),
+            patch.Category.Or(auction.Category),
+            patch.StartAt.Or(auction.StartAt),
+            patch.EndAt.Or(auction.EndAt),
+            pricing,
+            now));
+
+        await auctions.UpdateDraftAsync(auction, ct);
+        await uow.CommitAsync(ct);
+        return auction;
+    }
+
+    private async Task<Auction> LoadOwnedForUpdateAsync(Guid auctionId, Guid userId, CancellationToken ct)
+    {
+        Auction? auction = await auctions.GetAuctionForUpdateAsync(auctionId, ct);
+
+        if (auction is null)
+        {
+            throw new NotFoundException();
+        }
+        if (auction.SellerId != userId && auction.State == AuctionState.DRAFT)
+        {
+            throw new NotFoundException();
+        }
+        if (auction.SellerId != userId)
+        {
+            throw new ForbiddenException();
+        }
         return auction;
     }
 

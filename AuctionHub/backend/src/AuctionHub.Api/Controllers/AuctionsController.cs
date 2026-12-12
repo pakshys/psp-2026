@@ -1,4 +1,6 @@
+using AuctionHub.Api.Contracts.Auctions;
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Models;
 using AuctionHub.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -50,7 +52,7 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         },
         ct);
 
-        return StatusCode(201, new { auction.Id, auction.State, auction.Revision });  // TEMPORARY response
+        return StatusCode(201, AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
 
     [Authorize, HttpGet("/me/auctions")]
@@ -74,10 +76,25 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         throw new NotImplementedException();
     }
 
-    [Authorize, HttpPatch("{id:guid}")]
-    public Task<ActionResult<AuctionDetail>> UpdateAuction(Guid id, UpdateAuctionRequest request, CancellationToken ct)
-    {    
-        throw new NotImplementedException();
+    // [Authorize, HttpPatch("{id:guid}")]
+    [AllowAnonymous, HttpPatch("{id:guid}")]   // TEMPORARY until auth exists
+    public async Task<ActionResult<AuctionDetail>> UpdateAuction(Guid id, UpdateAuctionRequest request, CancellationToken ct)
+    {
+        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
+
+        // Omitted fields stay unset (keep current value); fields sent as null clear the draft value.
+        var patch = new DraftPatch(
+            Title: Patched(request, nameof(request.Title), request.Title),
+            Description: Patched(request, nameof(request.Description), request.Description),
+            Category: Patched(request, nameof(request.Category),
+                request.Category is null ? (AuctionCategory?)null : Enum.Parse<AuctionCategory>(request.Category)),
+            StartAt: Patched(request, nameof(request.StartAt), request.StartAt),
+            EndAt: Patched(request, nameof(request.EndAt), request.EndAt),
+            Pricing: Patched(request, nameof(request.Pricing), ToPriceConfig(request.Pricing)));
+
+        var auction = await auctionService.UpdateDraftAsync(id, seller!.Id, patch, ct);
+
+        return Ok(AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
 
     [Authorize, HttpDelete("{id:guid}")]
@@ -93,7 +110,22 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
     }
     [Authorize, HttpPost("{id:guid}/cancel")]
     public Task<ActionResult<AuctionDetail>> CancelAuction(Guid id, ReasonRequest request, CancellationToken ct)
-    {    
+    {
         throw new NotImplementedException();
     }
+
+    // Wraps a PATCH field: set only when the property was present in the JSON body.
+    private static Optional<T> Patched<T>(UpdateAuctionRequest request, string propertyName, T value) =>
+        request.Sent(propertyName) ? Optional<T>.Of(value) : default;
+
+    private static AuctionPriceConfig? ToPriceConfig(AuctionPricing? pricing) =>
+        pricing is null ? null : new AuctionPriceConfig
+        {
+            StartingPriceCents = pricing.StartingPriceCents,
+            IncrementCents = pricing.IncrementCents,
+            FloorPriceCents = pricing.FloorPriceCents,
+            DecrementCents = pricing.DecrementCents,
+            StepSeconds = pricing.StepSeconds,
+            MinimumOfferCents = pricing.MinimumOfferCents,
+        };
 }

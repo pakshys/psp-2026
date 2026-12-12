@@ -25,6 +25,30 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
         return await uow.Connection.QuerySingleOrDefaultAsync<AuctionSnapshot>(command);
     }
 
+    public async Task<Auction?> GetAuctionForUpdateAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT *
+            FROM auctions
+            WHERE id = @AuctionId
+            FOR UPDATE
+            """,
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+
+        Auction? auction = await uow.Connection.QuerySingleOrDefaultAsync<Auction>(command);
+
+        if (auction is null)
+        {
+            return null;
+        }
+        
+        AuctionPriceConfig? config = await GetPriceConfigAsync(auction.Id, ct);
+        auction.PriceConfig = config ?? new AuctionPriceConfig{AuctionId = auction.Id};
+        
+        return auction;
+    }
+
     public async Task<AuctionPriceConfig?> GetPriceConfigAsync(Guid auctionId, CancellationToken ct)
     {
         var command = new CommandDefinition(
@@ -77,5 +101,50 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             auction.PriceConfig,
             transaction: uow.Transaction
         );
+    }
+
+    public async Task UpdateDraftAsync(Auction auction, CancellationToken ct)
+    {
+        int updated = await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE auctions
+            SET title = @Title,
+                description = @Description,
+                category = @Category::category,
+                start_at = @StartAt,
+                end_at = @EndAt,
+                revision = @Revision,
+                updated_at = @UpdatedAt
+            WHERE id = @Id AND state = 'DRAFT'
+            """,
+            new
+            {
+                auction.Id,
+                auction.Title,
+                auction.Description,
+                Category = auction.Category?.ToString(),
+                auction.StartAt,
+                auction.EndAt,
+                auction.Revision,
+                auction.UpdatedAt
+            },
+            uow.Transaction, cancellationToken: ct));
+
+        if (updated != 1)
+            throw new InvalidOperationException($"Auction {auction.Id} is not a draft or does not exist.");
+
+        await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE auction_price_configs
+            SET starting_price_cents = @StartingPriceCents,
+                increment_cents = @IncrementCents,
+                floor_price_cents = @FloorPriceCents,
+                decrement_cents = @DecrementCents,
+                step_seconds = @StepSeconds,
+                minimum_offer_cents = @MinimumOfferCents
+            WHERE auction_id = @AuctionId
+            """,
+            auction.PriceConfig,
+            uow.Transaction, cancellationToken: ct));
     }
 }
