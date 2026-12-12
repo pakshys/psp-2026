@@ -11,4 +11,6 @@ public interface IAuctionRepository
     Task InsertAsync(Auction auction);
     Task UpdateDraftAsync(Auction auction, CancellationToken ct);
     Task MarkPublishedAsync(Auction auction, CancellationToken ct);
+    Task DeleteDraftAsync(Guid auctionId, CancellationToken ct);
+
 }

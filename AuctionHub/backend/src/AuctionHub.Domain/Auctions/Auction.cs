@@ -186,6 +186,13 @@ public class Auction
     public bool IsParticipationOpen(DateTimeOffset now) => 
         State == AuctionState.ACTIVE && now < EndAt;
 
+    public AuctionError? EnsureDeletable()
+    {
+        if (State != AuctionState.DRAFT)
+            return AuctionError.InvalidState("only drafts can be deleted");
+        return null;
+    }
+
     public EffectiveAuctionState EffectiveState(DateTimeOffset now)
     {
         if ((State == AuctionState.SCHEDULED || State == AuctionState.ACTIVE) && now >= EndAt)

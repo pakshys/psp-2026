@@ -150,6 +150,16 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             uow.Transaction, cancellationToken: ct));
     }
 
+    public async Task DeleteDraftAsync(Guid auctionId, CancellationToken ct)
+    {
+        int deleted = await uow.Connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM auctions WHERE id = @AuctionId AND state = 'DRAFT'",
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct));
+
+        if (deleted != 1)
+            throw new InvalidOperationException($"Auction {auctionId} is not a draft or does not exist.");
+    }
+
     public async Task MarkPublishedAsync(Auction auction, CancellationToken ct)
     {
         int updated = await uow.Connection.ExecuteAsync(new CommandDefinition(
