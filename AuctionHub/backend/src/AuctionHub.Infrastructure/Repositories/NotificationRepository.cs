@@ -16,7 +16,7 @@ public class NotificationRepository(UnitOfWork uow) : INotificationRepository
         CancellationToken ct
     )
     {
-        var clampedLimit = Math.Clamp(limit ?? 10, 1, 100);
+        var clampedLimit = Math.Clamp(limit ?? 20, 1, 100);
 
         var notifications = await uow.Connection.QueryAsync<Notification>(
             new CommandDefinition(
@@ -26,7 +26,8 @@ public class NotificationRepository(UnitOfWork uow) : INotificationRepository
                 WHERE recipient_id = @userId AND
                       (@unreadOnly IS NULL OR @unreadOnly = FALSE OR read_at IS NULL) AND
                       (@cursor IS NOT NULL OR TRUE)
-                ORDER BY created_at DESC
+                ORDER BY created_at DESC,
+                         id DESC
                 LIMIT @clampedLimit
                 """,
                 new
@@ -47,16 +48,17 @@ public class NotificationRepository(UnitOfWork uow) : INotificationRepository
         );
     }
 
-    public async Task<Notification?> MarkReadAsync(Guid id, CancellationToken ct)
+    public async Task<Notification?> MarkReadAsync(Guid id, Guid userId, CancellationToken ct)
     {
         await uow.Connection.ExecuteAsync(
             new CommandDefinition(
                 """
                 UPDATE notifications
-                SET read_at = clock_timestamp()
-                WHERE id = @id
+                SET read_at = COALESCE(read_at, now())
+                WHERE id = @id AND
+                      recipient_id = @userId
                 """,
-                new { id },
+                new { id, userId },
                 transaction: uow.Transaction,
                 cancellationToken: ct
             )
@@ -67,9 +69,10 @@ public class NotificationRepository(UnitOfWork uow) : INotificationRepository
                 """
                 SELECT *
                 FROM notifications
-                WHERE id = @id
+                WHERE id = @id AND
+                      recipient_id = @userId
                 """,
-                new { id },
+                new { id, userId },
                 transaction: uow.Transaction,
                 cancellationToken: ct
             )

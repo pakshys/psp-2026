@@ -13,6 +13,6 @@ public interface INotificationRepository
         CancellationToken ct
     );
 
-    Task<Notification?> MarkReadAsync(Guid id, CancellationToken ct);
+    Task<Notification?> MarkReadAsync(Guid id, Guid userId, CancellationToken ct);
     Task<int> UnreadCountAsync(Guid userId, CancellationToken ct);
 }
