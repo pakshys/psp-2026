@@ -149,16 +149,19 @@ public class Auction
         return null;
     }
 
-    public AuctionError? CancelBySeller(Guid personId, DateTimeOffset now)
+    public AuctionError? CancelBySeller(Guid personId, string? reason, DateTimeOffset now)
     {
         if (personId != SellerId)
             return AuctionError.Forbidden();
         if (State != AuctionState.SCHEDULED || now >= StartAt)
             return AuctionError.InvalidState("can only cancel before the auction starts");
-        
+        reason = reason?.Trim() ?? "";
+        if (reason.Length < AuctionLimits.MinCancelReasonLength || reason.Length > AuctionLimits.MaxCancelReasonLength)
+            return AuctionError.Validation($"reason must be between {AuctionLimits.MinCancelReasonLength} and {AuctionLimits.MaxCancelReasonLength} characters", "reason");
         State = AuctionState.CANCELLED;
         CancelledAt = now;
         CancelledBy = personId;
+        CancellationReason = reason;
         Touch(now);
         return null;
     }
