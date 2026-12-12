@@ -223,4 +223,56 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             new { auction.Id, auction.CancelledBy, auction.CancellationReason, auction.UpdatedAt },
             uow.Transaction, cancellationToken: ct));
     }
+
+    public async Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT auction_id AS AuctionId,
+                   outcome,
+                   winning_offer_id AS WinningOfferId,
+                   winner_id AS WinnerId,
+                   winning_amount_cents AS WinningAmountCents,
+                   settled_at AS SettledAt
+            FROM auction_results
+            WHERE auction_id = @AuctionId
+            """,
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleOrDefaultAsync<AuctionResult>(command);
+    }
+
+    public async Task SettlePurchaseAsync(AuctionResult result, long revision, DateTimeOffset now, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            INSERT INTO auction_results
+                   (auction_id, outcome, winning_offer_id, winner_id, winning_amount_cents, settled_at)
+            VALUES (@AuctionId, @Outcome::outcome, @WinningOfferId, @WinnerId, @WinningAmountCents, @SettledAt);
+
+            UPDATE auctions
+            SET state = 'ENDED', ended_at = @SettledAt, revision = @Revision,
+                updated_at = @SettledAt
+            WHERE id = @AuctionId;
+
+            INSERT INTO audit_actions (actor_id, auction_id, action, created_at)
+            VALUES (@WinnerId, @AuctionId, 'SETTLED', @SettledAt);
+
+            INSERT INTO outbox_events
+                   (auction_id, kind, payload, occurred_at, attempts, next_attempt_at)
+            VALUES (@AuctionId, 'AUCTION_ENDED', '{}'::jsonb, @SettledAt, 0, @SettledAt);
+            """,
+            new
+            {
+                AuctionId = result.AuctionId,
+                Outcome = result.Outcome.ToString(),
+                result.WinningOfferId,
+                result.WinnerId,
+                result.WinningAmountCents,
+                SettledAt = now,
+                Revision = revision
+            },
+            uow.Transaction,
+            cancellationToken: ct);
+        await uow.Connection.ExecuteAsync(command);
+    }
 }
