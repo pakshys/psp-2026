@@ -17,6 +17,7 @@ public enum AuctionState
     DRAFT,
     SCHEDULED,
     ACTIVE,
+    FINALIZING,
     ENDED,
     CANCELLED
 }
