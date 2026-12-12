@@ -1,3 +1,4 @@
+using AuctionHub.Api.Auth;
 using AuctionHub.Api.Contracts.Auctions;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Application.Models;
@@ -26,15 +27,13 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         throw new NotImplementedException();
     }
 
-    // [Authorize, HttpPost]
-    [AllowAnonymous, HttpPost]   // TEMPORARY until auth exists
-
+    [Authorize, HttpPost]
     public async Task<ActionResult<AuctionDetail>> CreateAuctionDraft(CreateAuctionRequest request, CancellationToken ct)
     {    
-        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
+        var sellerId = User.UserId();
 
         var auction = await auctionService.CreateDraftAsync(
-        seller!.Id,
+        sellerId,
         Enum.Parse<global::AuctionType>(request.Type.ToString()),
         request.Title,
         request.Description,
@@ -51,8 +50,8 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
             MinimumOfferCents = request.Pricing?.MinimumOfferCents,
         },
         ct);
-
-        return StatusCode(201, AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
+        var seller = await users.GetByIdAsync(sellerId);
+        return StatusCode(201, AuctionMapper.ToDetail(auction, seller!.DisplayName, auction.UpdatedAt));
     }
 
     [Authorize, HttpGet("/me/auctions")]
@@ -76,11 +75,11 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         throw new NotImplementedException();
     }
 
-    // [Authorize, HttpPatch("{id:guid}")]
-    [AllowAnonymous, HttpPatch("{id:guid}")]   // TEMPORARY until auth exists
+    [Authorize, HttpPatch("{id:guid}")]
     public async Task<ActionResult<AuctionDetail>> UpdateAuction(Guid id, UpdateAuctionRequest request, CancellationToken ct)
     {
-        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
+        var sellerId = User.UserId();
+        var seller = await users.GetByIdAsync(sellerId);
 
         // Omitted fields stay unset (keep current value); fields sent as null clear the draft value.
         var patch = new DraftPatch(
@@ -97,29 +96,27 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         return Ok(AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
 
-    // [Authorize, HttpDelete("{id:guid}")]
-    [AllowAnonymous, HttpDelete("{id:guid}")]   // TEMPORARY until auth exists
+    [Authorize, HttpDelete("{id:guid}")]
     public async Task<IActionResult> DeleteAuction(Guid id, CancellationToken ct)
     {
-        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
-        await auctionService.DeleteDraftAsync(id, seller!.Id, ct);
+        var sellerId = User.UserId();
+        await auctionService.DeleteDraftAsync(id, sellerId, ct);
         return NoContent();
     }
 
-    // [Authorize, HttpPost("{id:guid}/publish")]
-    [AllowAnonymous, HttpPost("{id:guid}/publish")]   // TEMPORARY until auth exists
+    [Authorize, HttpPost("{id:guid}/publish")]
     public async Task<ActionResult<AuctionDetail>> PublishAuctionDraft(Guid id, CancellationToken ct)
     {
-        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
-        var auction = await auctionService.PublishAsync(id, seller!.Id, ct);
-        return Ok(AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
+        var sellerId = User.UserId();
+        var seller = await users.GetByIdAsync(sellerId);
+        var auction = await auctionService.PublishAsync(id, sellerId, ct);
+        return Ok(AuctionMapper.ToDetail(auction, seller!.DisplayName, auction.UpdatedAt));
     }
-    // [Authorize, HttpPost("{id:guid}/cancel")]
-    [AllowAnonymous, HttpPost("{id:guid}/cancel")]   // TEMPORARY until auth exists
+    [Authorize, HttpPost("{id:guid}/cancel")]
     public async Task<ActionResult<AuctionDetail>> CancelAuction(Guid id, ReasonRequest request, CancellationToken ct)
     {
-        var actor = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
-        var auction = await auctionService.CancelAsync(id, actor!.Id, request.Reason, ct);
+        var actorId = User.UserId();
+        var auction = await auctionService.CancelAsync(id, actorId, request.Reason, ct);
 
         var seller = await users.GetByIdAsync(auction.SellerId);
         return Ok(AuctionMapper.ToDetail(auction, seller!.DisplayName, auction.UpdatedAt));
