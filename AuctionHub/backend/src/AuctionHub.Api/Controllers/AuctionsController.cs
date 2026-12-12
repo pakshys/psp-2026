@@ -10,7 +10,7 @@ namespace AuctionHub.Api.Controllers;
 
 [ApiController]
 [Route("auctions")]
-public class AuctionsController(AuctionService auctionService, IUserRepository users) : ControllerBase
+public class AuctionsController(AuctionService auctionService, AuctionQueryService queryService, IUserRepository users) : ControllerBase
 {
     [HttpGet]
     public Task<ActionResult<PublicAuctionList>> ListAuctions(
@@ -70,9 +70,12 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
     }
 
     [HttpGet("{id:guid}")]
-    public Task<ActionResult<AuctionDetail>> GetAuction(Guid id, CancellationToken ct)
+    public async Task<ActionResult<AuctionDetail>> GetAuction(Guid id, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        Guid? viewerId = User.Identity?.IsAuthenticated == true ? User.UserId() : null;
+
+        var view = await queryService.GetDetailAsync(id, viewerId, ct);
+        return Ok(AuctionMapper.ToDetail(view));
     }
 
     [Authorize, HttpPatch("{id:guid}")]

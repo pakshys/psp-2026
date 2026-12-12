@@ -1,5 +1,7 @@
 using DomainAuction = global::Auction;
 using DomainAuctionPriceConfig = global::AuctionPriceConfig;
+using AuctionHub.Application.Models;
+using DomainAuctionResult = global::AuctionResult;
 
 namespace AuctionHub.Api.Contracts.Auctions;
 
@@ -41,5 +43,23 @@ public static class AuctionMapper
         DecrementCents = config.DecrementCents,
         StepSeconds = config.StepSeconds,
         MinimumOfferCents = config.MinimumOfferCents
+    };
+
+    public static AuctionDetail ToDetail(AuctionView view) =>
+        ToDetail(view.Auction, view.SellerDisplayName, view.ServerTime) with
+        {
+            State = Enum.Parse<AuctionState>(view.State.ToString()),
+            CurrentPriceCents = view.CurrentPriceCents,
+            MinimumBidCents = view.MinimumBidCents,
+            NextPriceChangeAt = view.NextPriceChangeAt,
+            IsWatching = view.IsWatching,
+            Result = ToResult(view.Result),
+        };
+
+    private static AuctionResult? ToResult(DomainAuctionResult? result) => result is null ? null : new()
+    {
+        Outcome = Enum.Parse<AuctionOutcome>(result.Outcome.ToString()),
+        WinningAmountCents = result.WinningAmountCents,
+        SettledAt = result.SettledAt,
     };
 }
