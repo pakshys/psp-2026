@@ -22,10 +22,10 @@ public class NotificationService(IUnitOfWork uow, INotificationRepository notifi
         return list;
     }
 
-    public async Task<Notification?> MarkReadAsync(Guid id, CancellationToken ct)
+    public async Task<Notification?> MarkReadAsync(Guid id, Guid userId, CancellationToken ct)
     {
         await uow.BeginAsync(ct);
-        var notification = await notifications.MarkReadAsync(id, ct);
+        var notification = await notifications.MarkReadAsync(id, userId, ct);
         await uow.CommitAsync(ct);
 
         return notification;
