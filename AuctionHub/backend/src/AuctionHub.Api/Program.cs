@@ -50,6 +50,7 @@ builder.Services.AddScoped<IOfferRepository, OfferRepository>();
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddSingleton<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IAuditRepository, AuditRepository>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IdentityService>();
 builder.Services.AddScoped<AuctionService>();
