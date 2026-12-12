@@ -1,6 +1,49 @@
 let draftId = new URLSearchParams(window.location.search).get('id');
 let currentImages = [];
 
+const FIELD_TO_INPUT = {
+  title: 'title',
+  category: 'category',
+  description: 'description',
+  startAt: 'startAt',
+  endAt: 'endAt',
+  'pricing.incrementCents': 'asc-inc',
+  'pricing.floorPriceCents': 'desc-floor',
+  'pricing.decrementCents': 'desc-dec',
+  'pricing.stepSeconds': 'desc-step',
+  'pricing.minimumOfferCents': 'seal-min'
+};
+
+function inputIdFor(field) {
+  if (field === 'pricing.startingPriceCents') {
+    return document.getElementById('type').value === 'DESCENDING' ? 'desc-start' : 'asc-start';
+  }
+  return FIELD_TO_INPUT[field];
+}
+
+function clearFieldErrors() {
+  document.querySelectorAll('.field-error').forEach((el) => el.remove());
+  document.querySelectorAll('.invalid').forEach((el) => el.classList.remove('invalid'));
+}
+
+function showFieldErrors(fields) {
+  clearFieldErrors();
+  if (!fields) {
+    return;
+  }
+  for (const [field, message] of Object.entries(fields)) {
+    const input = document.getElementById(inputIdFor(field));
+    if (!input) {
+      continue;
+    }
+    input.classList.add('invalid');
+    const div = document.createElement('div');
+    div.className = 'field-error';
+    div.textContent = capitalizeFirst(message);
+    input.insertAdjacentElement('afterend', div);
+  }
+}
+
 function showMessage(text, isError = false) {
   showNotice('msg-box', text, isError);
 }
@@ -187,6 +230,7 @@ async function performSaveDraft() {
 
 async function saveDraft() {
   setDraftBusy(true);
+  clearFieldErrors();
   try {
     await performSaveDraft();
     return true;
@@ -268,6 +312,7 @@ async function publishDraft() {
   }
 
   setDraftBusy(true);
+  clearFieldErrors();
   try {
     await performSaveDraft();
     if (!draftId) {
@@ -276,6 +321,7 @@ async function publishDraft() {
     await apiRequest(`/auctions/${encodeURIComponent(draftId)}/publish`, { method: 'POST', body: {} });
     window.location.href = `/pages/auction.html?id=${encodeURIComponent(draftId)}`;
   } catch (err) {
+    showFieldErrors(err.fields);
     showMessage(err?.message || 'Could not publish draft', true);
   } finally {
     setDraftBusy(false);
@@ -291,6 +337,7 @@ async function deleteDraft() {
     await apiRequest(`/auctions/${encodeURIComponent(draftId)}`, { method: 'DELETE' });
     window.location.href = '/pages/activity.html';
   } catch (err) {
+    showFieldErrors(err.fields);
     showMessage(err?.message || 'Could not delete draft.', true);
   } finally {
     setDraftBusy(false);
