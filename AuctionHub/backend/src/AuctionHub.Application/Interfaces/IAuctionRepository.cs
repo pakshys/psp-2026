@@ -13,4 +13,6 @@ public interface IAuctionRepository
     Task MarkPublishedAsync(Auction auction, CancellationToken ct);
     Task DeleteDraftAsync(Guid auctionId, CancellationToken ct);
     Task MarkCancelledAsync(Auction auction, CancellationToken ct);
+    Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct);
+    Task SettlePurchaseAsync(AuctionResult result, long revision, DateTimeOffset now, CancellationToken ct);
 }
