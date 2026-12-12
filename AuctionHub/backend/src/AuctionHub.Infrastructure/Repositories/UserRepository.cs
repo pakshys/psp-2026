@@ -1,4 +1,5 @@
 using AuctionHub.Application.Interfaces;
+using AuctionHub.Application.Models;
 using AuctionHub.Domain.Accounts;
 using AuctionHub.Infrastructure.Persistence;
 using Dapper;
@@ -60,11 +61,24 @@ public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserReposito
         );
     }
 
-    public async Task<bool> BlockAsync(Guid id, DateTimeOffset now)
+    public async Task<User?> GetByIdForUpdateAsync(Guid id, CancellationToken ct)
     {
-        await using var connection = await db.OpenConnectionAsync();
+        return await uow.Connection.QuerySingleOrDefaultAsync<User>(new CommandDefinition(
+            """
+            SELECT id, email, display_name, password_hash, role, blocket_at, created_at
+            FROM users
+            WHERE id= @Id
+            FOR UPDATE
+            """,
+            new { Id = id },
+            uow.Transaction,
+            cancellationToken: ct
+        ));
+    }
 
-        var rowsAffected = await connection.ExecuteAsync(
+    public async Task<bool> BlockAsync(Guid id, DateTimeOffset now, CancellationToken ct)
+    {
+        var rowsAffected = await uow.Connection.ExecuteAsync(new CommandDefinition(
             """
             UPDATE users
             SET blocked_at = @Now
@@ -75,17 +89,17 @@ public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserReposito
             {
                 Now = now,
                 Id = id
-            }
-        );
+            },
+            uow.Transaction,
+            cancellationToken: ct
+        ));
 
         return rowsAffected == 1;
     }
 
-    public async Task<bool> UnblockAsync(Guid id)
+    public async Task<bool> UnblockAsync(Guid id, CancellationToken ct)
     {
-        await using var connection = await db.OpenConnectionAsync();
-
-        var rowsAffected = await connection.ExecuteAsync(
+        var rowsAffected = await uow.Connection.ExecuteAsync(new CommandDefinition(
             """
             UPDATE users
             SET blocked_at = null
@@ -93,24 +107,42 @@ public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserReposito
                 AND blocked_at IS NOT NULL
             """,
             new
-            { Id = id }
-        );
+            { Id = id },
+            uow.Transaction,
+            cancellationToken: ct
+        ));
 
         return rowsAffected == 1;
     }
 
-    public async Task<IEnumerable<User>> GetAllAsync()
+    public async Task<List<UserSummary>> ListAsync(
+        string? q, bool? blocked, DateTimeOffset? cursorCreatedAt, Guid? cursorId, int limit)
     {
         await using var connection = await db.OpenConnectionAsync();
 
-        var result = await connection.QueryAsync<User>(
+        var rowsAffected = await connection.QueryAsync<UserSummary>(
             """
-            SELECT id, email, display_name, password_hash, role, blocked_at, created_at
+            SELECT id, email, display_name, role, blocked_at, created_at
             FROM users
-            """
+            WHERE (@Q::text IS NULL
+                OR email ILIKE '%' || @Q || '%'
+                OR display_name ILIKE '%' || @Q || '%')
+                AND (@Blocked::boolean IS NULL OR (blocked_at IS NOT NULL) = @Blocked)
+                AND (@CursorCreatedAt::timestamptz IS NULL
+                    OR (created_at, id) < (@CursorCreatedAt, @CursorId))
+            ORDER BY created_at DESC, id DESC
+            LIMIT @Limit    
+            """,
+            new
+            {
+                Q = q,
+                Blocked = blocked,
+                CursorCreatedAt = cursorCreatedAt,
+                CursorId = cursorId,
+                Limit = limit
+            }
         );
-
-        return result.ToList();
+        return rowsAffected.ToList();
     }
 
     public async Task<bool> LockForParticipationAsync(Guid userId, CancellationToken ct)
