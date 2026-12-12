@@ -6,7 +6,7 @@ public class SealedPolicy : IAuctionPolicy
 
     public OfferKind OfferKind => OfferKind.SEALED;
 
-    public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset startAt, DateTimeOffset endAt)
+    public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset? startAt, DateTimeOffset? endAt)
     {
         List<AuctionError> errors = new List<AuctionError>();
         if (config.MinimumOfferCents is null)

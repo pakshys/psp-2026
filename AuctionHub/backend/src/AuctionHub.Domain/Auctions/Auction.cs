@@ -114,9 +114,10 @@ public class Auction
             if (duration < AuctionLimits.MinDuration || duration > AuctionLimits.MaxDuration)
                 errors.Add(AuctionError.Validation(
                     $"duration must be between {AuctionLimits.MinDuration.TotalMinutes} minutes and {AuctionLimits.MaxDuration.TotalDays} days", "endAt"));
-
-            errors.AddRange(policy.ValidateConfig(PriceConfig, StartAt.Value, EndAt.Value));
         }
+
+        // Pricing is always validated; date-dependent checks inside the policy are skipped when dates are missing
+        errors.AddRange(policy.ValidateConfig(PriceConfig, StartAt, EndAt));
 
         if (errors.Count > 0)
             return errors;
