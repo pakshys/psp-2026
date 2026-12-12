@@ -114,10 +114,15 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         var auction = await auctionService.PublishAsync(id, seller!.Id, ct);
         return Ok(AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
-    [Authorize, HttpPost("{id:guid}/cancel")]
-    public Task<ActionResult<AuctionDetail>> CancelAuction(Guid id, ReasonRequest request, CancellationToken ct)
+    // [Authorize, HttpPost("{id:guid}/cancel")]
+    [AllowAnonymous, HttpPost("{id:guid}/cancel")]   // TEMPORARY until auth exists
+    public async Task<ActionResult<AuctionDetail>> CancelAuction(Guid id, ReasonRequest request, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        var actor = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
+        var auction = await auctionService.CancelAsync(id, actor!.Id, request.Reason, ct);
+
+        var seller = await users.GetByIdAsync(auction.SellerId);
+        return Ok(AuctionMapper.ToDetail(auction, seller!.DisplayName, auction.UpdatedAt));
     }
 
     // Wraps a PATCH field: set only when the property was present in the JSON body.
