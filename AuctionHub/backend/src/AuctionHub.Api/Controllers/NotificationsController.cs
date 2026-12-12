@@ -1,4 +1,4 @@
-using AuctionHub.Application.Interfaces;
+using AuctionHub.Api.Auth;
 using AuctionHub.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,16 +7,9 @@ namespace AuctionHub.Api.Controllers;
 
 [ApiController]
 [Route("notifications")]
-public class NotificationsController(
-    IUserRepository users,
-    // IIdentityService identity, // TEMPORARY until auth exists
-    NotificationService notificationService
-) : ControllerBase
+public class NotificationsController(NotificationService notificationService) : ControllerBase
 {
-    private async Task<Guid> UserId() => (await users.GetByEmailAsync("seller@example.com"))!.Id; // TEMPORARY until auth exists
-
-    // [Authorize, HttpGet]
-    [AllowAnonymous, HttpGet] // TEMPORARY until auth exists
+    [Authorize, HttpGet]
     public async Task<ActionResult<Contracts.Notifications.NotificationList>> ListNotifications(
         [FromQuery] bool? unreadOnly,
         [FromQuery] int? limit,
@@ -25,7 +18,7 @@ public class NotificationsController(
     )
     {
         var list = await notificationService.ListAsync(
-            await UserId(),
+            User.UserId(),
             unreadOnly,
             limit,
             cursor,
@@ -43,11 +36,10 @@ public class NotificationsController(
         );
     }
 
-    // [Authorize, HttpPut("{id:guid}/read")]
-    [AllowAnonymous, HttpPut("{id:guid}/read")] // TEMPORARY until auth exists
+    [Authorize, HttpPut("{id:guid}/read")]
     public async Task<ActionResult<Notification>> MarkAsRead(Guid id, CancellationToken ct)
     {
-        var notification = await notificationService.MarkReadAsync(id, ct);
+        var notification = await notificationService.MarkReadAsync(id, User.UserId(), ct);
 
         if (notification is not null)
             return StatusCode(200, ToContract(notification));
@@ -55,11 +47,10 @@ public class NotificationsController(
             return StatusCode(404);
     }
 
-    // [Authorize, HttpGet("unread-count")]
-    [AllowAnonymous, HttpGet("unread-count")] // TEMPORARY until auth exists
+    [Authorize, HttpGet("unread-count")]
     public async Task<ActionResult<UnreadCountResponse>> GetUnreadCount(CancellationToken ct)
     {
-        var count = await notificationService.UnreadCountAsync(await UserId(), ct);
+        var count = await notificationService.UnreadCountAsync(User.UserId(), ct);
         return StatusCode(200, new { count.Count, count.ServerTime });
     }
 

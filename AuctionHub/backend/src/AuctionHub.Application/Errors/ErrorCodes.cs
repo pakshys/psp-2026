@@ -1,5 +1,3 @@
-using System.Data;
-
 namespace AuctionHub.Application.Errors;
 
 public static class ErrorCodes

@@ -96,7 +96,7 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    DbSetup.Seed(connectionString);
+    DbSetup.Seed(connectionString, app.Services.GetRequiredService<IPasswordHasher>());
     app.MapOpenApi();
 
 
