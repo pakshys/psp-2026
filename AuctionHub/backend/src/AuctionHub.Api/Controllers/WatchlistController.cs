@@ -1,3 +1,5 @@
+using AuctionHub.Api.Auth;
+using AuctionHub.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -5,17 +7,19 @@ namespace AuctionHub.Api.Controllers;
 
 [ApiController]
 [Route("auctions")]
-public class WatchlistController (IIdentityService identity) : ControllerBase
+public class WatchlistController(WatchlistService watchlistService) : ControllerBase
 {
     [Authorize, HttpPut("{id:guid}/watch")]
-    public Task<IActionResult> AddToWatchlist(Guid id, CancellationToken ct)
+    public async Task<IActionResult> AddToWatchlist(Guid id, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        await watchlistService.AddAsync(User.UserId(), id, ct);
+        return NoContent();
     }
 
     [Authorize, HttpDelete("{id:guid}/watch")]
-    public Task<IActionResult> RemoveFromWatchlist(Guid id, CancellationToken ct)
+    public async Task<IActionResult> RemoveFromWatchlist(Guid id, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        await watchlistService.RemoveAsync(User.UserId(), id, ct);
+        return NoContent();
     }
 }
