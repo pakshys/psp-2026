@@ -7,6 +7,8 @@ public sealed record AuctionListQuery(
     string[] States,
     DateTimeOffset? AfterCreatedAt,
     Guid? AfterId,
-    int Take);
+    int Take,
+    string? Scope = null,
+    Guid? UserId = null);
 
 public sealed record AuctionPage(IReadOnlyList<AuctionView> Items, string? NextCursor, DateTimeOffset ServerTime);

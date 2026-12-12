@@ -62,18 +62,26 @@ public class AuctionsController(AuctionService auctionService, AuctionQueryServi
     }
 
     [Authorize, HttpGet("/me/auctions")]
-    public Task<ActionResult<PersonalAuctionList>> ListPersonalAuctions(
-            [FromQuery] string scope,
+    public async Task<ActionResult<PersonalAuctionList>> ListPersonalAuctions(
+            [FromQuery] string? scope,
             [FromQuery] string? q,
             [FromQuery] string? category,
-            [FromQuery] string? auctionType,
+            [FromQuery(Name = "type")] string? type,
             [FromQuery] string? state,
             [FromQuery] int? limit,
             [FromQuery] string? cursor,
             CancellationToken ct
         )
     {
-        throw new NotImplementedException();
+        var page = await queryService.ListPersonalAsync(
+            User.UserId(), scope, q, category, type, state, limit, cursor, ct);
+
+        return Ok(new PersonalAuctionList
+        {
+            Items = page.Items.Select(v => AuctionMapper.ToDetail(v)).ToList(),
+            NextCursor = page.NextCursor,
+            ServerTime = page.ServerTime,
+        });
     }
 
     [HttpGet("{id:guid}")]

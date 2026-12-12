@@ -279,7 +279,13 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             FROM auctions a
             JOIN users u ON u.id = a.seller_id
             LEFT JOIN auction_price_configs c ON c.auction_id = a.id
-            WHERE a.state <> 'DRAFT'
+            WHERE (a.state <> 'DRAFT' OR @Scope::text = 'selling')
+            AND (@Scope::text IS NULL
+                OR (@Scope::text = 'selling'       AND a.seller_id = @UserId::uuid)
+                OR (@Scope::text = 'participating' AND EXISTS (SELECT 1 FROM offers o
+                                                               WHERE o.auction_id = a.id AND o.bidder_id = @UserId::uuid))
+                OR (@Scope::text = 'watching'      AND EXISTS (SELECT 1 FROM watches w
+                                                               WHERE w.auction_id = a.id AND w.user_id = @UserId::uuid)))
             AND (@Q::text IS NULL
                 OR a.title ILIKE '%' || @Q::text || '%'
                 OR a.description ILIKE '%' || @Q::text || '%')
@@ -304,7 +310,9 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
                 Now = now,
                 query.AfterCreatedAt,
                 query.AfterId,
-                query.Take
+                query.Take,
+                query.Scope,
+                query.UserId
             },
             uow.Transaction, cancellationToken: ct);
 
