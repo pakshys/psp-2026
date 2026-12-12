@@ -5,7 +5,7 @@ public class DescendingPolicy : IAuctionPolicy
 
     public OfferKind OfferKind => OfferKind.PURCHASE;
 
-    public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset startAt, DateTimeOffset endAt)
+    public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset? startAt, DateTimeOffset? endAt)
     {
         List<AuctionError> errors = new List<AuctionError>();
         bool startOk = CheckPrice(config.StartingPriceCents, "starting price", "pricing.startingPriceCents", errors);
@@ -39,7 +39,8 @@ public class DescendingPolicy : IAuctionPolicy
 
         // The floor must be reached strictly before the deadline:
         // ceil((start - floor) / decrement) * stepSeconds < endAt - startAt
-        if (startAboveFloor && decrementOk && stepOk)
+        // Skipped while the schedule is incomplete; Auction.Publish reports the missing dates.
+        if (startAboveFloor && decrementOk && stepOk && startAt is not null && endAt is not null)
         {
             long drop = config.StartingPriceCents!.Value - config.FloorPriceCents!.Value;
             long decrement = config.DecrementCents!.Value;
@@ -48,7 +49,7 @@ public class DescendingPolicy : IAuctionPolicy
                 stepsToFloor++;
             long secondsToFloor = stepsToFloor * config.StepSeconds!.Value;
 
-            if (secondsToFloor >= (endAt - startAt).TotalSeconds)
+            if (secondsToFloor >= (endAt.Value - startAt.Value).TotalSeconds)
                 errors.Add(AuctionError.Validation("floor price must be reached before the auction ends", "pricing.decrementCents"));
         }
 
