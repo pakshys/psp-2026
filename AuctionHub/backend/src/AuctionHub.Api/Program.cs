@@ -17,6 +17,7 @@ using System.Text.Json.Serialization;
 using AuctionHub.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
+using AuctionHub.Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -37,6 +38,17 @@ dataSourceBuilder.MapEnum<AuctionOutcome>("outcome", new IdentityNameTranslator(
 dataSourceBuilder.MapEnum<NotificationType>("notification_type", new IdentityNameTranslator());
 var dataSource = dataSourceBuilder.Build();
 builder.Services.AddSingleton(dataSource);
+
+var imagePath = Path.GetFullPath(
+    Path.Combine(
+        builder.Environment.ContentRootPath,
+        "..",
+        "..",
+        "..",
+        builder.Configuration["Storage:ImagePath"] ?? throw new Exception("ImagePath is not set")
+    )
+);
+builder.Services.AddSingleton<IImageStorage>(new LocalImageStorage(imagePath));
 
 // Add services to the container.
 builder.Services.AddScoped<IUserRepository, UserRepository>();
