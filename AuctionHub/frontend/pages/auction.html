@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub - Auction Detail</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container">
+    <div id="status-banner" class="notification-banner hidden"></div>
+
+    <div class="grid-2">
+      <div class="tile">
+        <div class="card-header-row">
+          <span id="auc-type" class="tag"></span>
+          <span id="auc-state" class="tag"></span>
+        </div>
+
+        <div id="auc-gallery" class="auction-gallery hidden">
+          <img id="auc-gallery-img" class="auction-gallery-img" src="" alt="">
+          <div class="auction-gallery-controls">
+            <button type="button" id="prev-img-btn" class="btn btn-secondary">Previous</button>
+            <span id="auc-img-counter" class="auction-gallery-counter"></span>
+            <button type="button" id="next-img-btn" class="btn btn-secondary">Next</button>
+          </div>
+        </div>
+
+        <h1 id="auc-title">Loading...</h1>
+        <p class="auction-meta">
+          Seller: <strong id="auc-seller"></strong> | Category: <span id="auc-category"></span>
+        </p>
+        <p id="auc-description" class="auction-description"></p>
+        <p class="auction-time">Starts: <span id="auc-start"></span></p>
+        <p class="auction-time">Ends: <span id="auc-end"></span></p>
+        <p id="auc-countdown" class="auction-countdown"></p>
+
+        <button id="watch-btn" class="btn btn-tertiary hidden">Watch Auction</button>
+        <button id="cancel-btn" class="btn btn-danger hidden">Cancel Scheduled Auction</button>
+      </div>
+
+      <div>
+        <div class="tile">
+          <h2>Participation</h2>
+          <p id="price-info" class="price-display"></p>
+
+          <div id="ascending-box" class="hidden">
+            <div class="form-group">
+              <label for="bid-amount">Your Bid (EUR, e.g. 105.50)</label>
+              <input type="number" id="bid-amount" step="0.01" min="0.01">
+            </div>
+            <button id="place-bid-btn" class="btn btn-primary btn-full">Place Bid</button>
+          </div>
+
+          <div id="descending-box" class="hidden">
+            <button id="buy-now-btn" class="btn btn-primary btn-full">Buy at Displayed Price</button>
+          </div>
+
+          <div id="sealed-box" class="hidden">
+            <p class="sealed-warning">
+              Warning: You may submit only ONE sealed offer. It cannot be edited or withdrawn.
+            </p>
+            <div class="form-group">
+              <label for="sealed-amount">Sealed Offer (EUR)</label>
+              <input type="number" id="sealed-amount" step="0.01" min="0.01">
+            </div>
+            <button id="sealed-btn" class="btn btn-primary btn-full">Submit Sealed Offer</button>
+          </div>
+
+          <p id="my-offer-info" class="my-offer-text"></p>
+        </div>
+
+        <div id="result-box" class="tile hidden">
+          <h2>Auction Result</h2>
+          <p id="result-summary"></p>
+          <div id="contact-box" class="contact-box hidden">
+            <h3>Counterparty Contact (SOLD)</h3>
+            <p id="contact-details"></p>
+          </div>
+        </div>
+
+        <div id="history-box" class="tile hidden">
+          <h3>Public Bid History</h3>
+          <table>
+            <thead><tr><th>Seq</th><th>Amount</th><th>Accepted At</th></tr></thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <p id="live-status" class="meta-note">Connecting...</p>
+    <p id="last-refresh" class="meta-note"></p>
+  </main>
+
+  <script src="../js/format.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/sse.js"></script>
+  <script src="../js/pages/auction.js"></script>
+</body>
+</html>

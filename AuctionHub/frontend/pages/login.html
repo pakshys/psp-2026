@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub - Sign In</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container container-narrow">
+    <div id="error-box" class="notification-banner notification-error hidden"></div>
+
+    <div class="tile">
+      <h2 id="form-title">Sign In</h2>
+      <form id="auth-form">
+        <div class="form-group hidden" id="name-group">
+          <label for="displayName">Display Name (2–50 characters)</label>
+          <input type="text" id="displayName" minlength="2" maxlength="50" autocomplete="name">
+        </div>
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" autocomplete="email" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password (12–128 characters)</label>
+          <input type="password" id="password" minlength="12" maxlength="128" autocomplete="current-password" required>
+        </div>
+        <div class="form-group hidden" id="confirm-group">
+          <label for="confirmPassword">Confirm Password</label>
+          <input type="password" id="confirmPassword" minlength="12" maxlength="128" autocomplete="new-password">
+        </div>
+        <button type="submit" id="submit-btn" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+
+      <div class="toggle-section">
+        <button type="button" id="toggle-mode-btn" class="btn btn-tertiary btn-full">
+          Need an account? Register
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/format.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/pages/login.js"></script>
+</body>
+</html>

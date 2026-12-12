@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AuctionHub - Draft Editor</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <header id="navbar" class="cds-header"></header>
+
+  <main class="container container-medium">
+    <h1>Create / Edit Auction Draft</h1>
+    <div id="msg-box" class="notification-banner hidden"></div>
+
+    <div class="tile">
+      <div class="form-group">
+        <label for="type">Auction Mechanism (Immutable after creation)</label>
+        <select id="type">
+          <option value="ASCENDING">Ascending Price</option>
+          <option value="DESCENDING">Descending Price</option>
+          <option value="SEALED">Sealed-Bid</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="title">Item Title (5–120 characters)</label>
+        <input type="text" id="title" minlength="5" maxlength="120">
+      </div>
+
+      <div class="form-group">
+        <label for="category">Category</label>
+        <select id="category">
+          <option value="COLLECTIBLES">Collectibles</option>
+          <option value="VEHICLES">Vehicles</option>
+          <option value="ELECTRONICS">Electronics</option>
+          <option value="HOME">Home</option>
+          <option value="EQUIPMENT">Equipment</option>
+          <option value="OTHER">Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="description">Description (20–5,000 characters)</label>
+        <textarea id="description" minlength="20" maxlength="5000"></textarea>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="startAt">Start Time (Local Time, min 5 mins ahead)</label>
+          <input type="datetime-local" id="startAt">
+        </div>
+        <div class="form-group">
+          <label for="endAt">End Time (Local Time, 10m to 30d duration)</label>
+          <input type="datetime-local" id="endAt">
+        </div>
+      </div>
+
+      <div id="pricing-ascending" class="grid-2">
+        <div class="form-group">
+          <label for="asc-start">Starting Price (EUR)</label>
+          <input type="number" id="asc-start" step="0.01">
+        </div>
+        <div class="form-group">
+          <label for="asc-inc">Minimum Increment (EUR)</label>
+          <input type="number" id="asc-inc" step="0.01">
+        </div>
+      </div>
+
+      <div id="pricing-descending" class="grid-2 hidden">
+        <div class="form-group">
+          <label for="desc-start">Starting Price (EUR)</label>
+          <input type="number" id="desc-start" step="0.01">
+        </div>
+        <div class="form-group">
+          <label for="desc-floor">Floor Price (EUR)</label>
+          <input type="number" id="desc-floor" step="0.01">
+        </div>
+        <div class="form-group">
+          <label for="desc-dec">Price Decrement (EUR)</label>
+          <input type="number" id="desc-dec" step="0.01">
+        </div>
+        <div class="form-group">
+          <label for="desc-step">Step Interval (Seconds, 10–86400)</label>
+          <input type="number" id="desc-step" min="10" max="86400">
+        </div>
+      </div>
+
+      <div id="pricing-sealed" class="hidden">
+        <div class="form-group">
+          <label for="seal-min">Minimum Sealed Offer (EUR)</label>
+          <input type="number" id="seal-min" step="0.01">
+        </div>
+      </div>
+
+      <div class="form-group form-group-spaced">
+        <label for="image-file">Upload Image (JPEG, PNG, WebP — max 5 MiB)</label>
+        <input type="file" id="image-file" accept="image/jpeg,image/png,image/webp">
+        <button type="button" id="upload-img-btn" class="btn btn-secondary btn-upload">Upload Image</button>
+        <div id="draft-images" class="draft-images-list"></div>
+      </div>
+
+      <div class="button-row-spaced">
+        <button type="button" id="save-btn" class="btn btn-secondary">Save Draft</button>
+        <button type="button" id="publish-btn" class="btn btn-primary">Publish Auction</button>
+        <button type="button" id="delete-btn" class="btn btn-danger hidden">Delete Draft</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/format.js"></script>
+  <script src="../js/api.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/pages/create.js"></script>
+</body>
+</html>
