@@ -1,8 +1,10 @@
+using AuctionHub.Api.Contracts.Offers;
+
 namespace AuctionHub.Api;
 
 public record PurchaseResponse
 {
-    public required Offer Offer { get; init; }
+    public required OfferDto Offer { get; init; }
 
     public required long Revision { get; init; }
 

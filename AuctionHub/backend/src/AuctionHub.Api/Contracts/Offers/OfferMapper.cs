@@ -12,6 +12,7 @@ public static class OfferMapper
         Kind = offer.Kind switch
         {
             DomainOfferKind.BID => OfferKindDto.BID,
+            DomainOfferKind.PURCHASE => OfferKindDto.BID,
             DomainOfferKind.SEALED => OfferKindDto.SEALED_OFFER,
             _ => throw new InvalidOperationException($"Offer kind {offer.Kind} is not public.")
         },
