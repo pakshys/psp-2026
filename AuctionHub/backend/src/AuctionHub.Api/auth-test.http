@@ -24,9 +24,23 @@ GET {{host}}/sessions
 ### logout without csrf header returns 403 CSRF_INVALID
 DELETE {{host}}/auth/session
 
-### logout with csrf header returns 204
+### logout with session csrf header returns 204
 DELETE {{host}}/auth/session
 X-CSRF-Token: {{session.response.body.$.csrfToken}}
 
 ### get session after logout returns 401 UNAUTHENTICATED
 GET {{host}}/auth/session
+
+### login returns 200, Set-Cookie, body has user + csrfToken
+# @name login
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "test@example.com",
+  "password": "test123456789"
+}
+
+### logout after login, using LOGIN csrf token, returns 204
+DELETE {{host}}/auth/session
+X-CSRF-Token: {{login.response.body.$.csrfToken}}

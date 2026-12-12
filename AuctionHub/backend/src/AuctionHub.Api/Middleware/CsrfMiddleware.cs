@@ -4,6 +4,7 @@ using AuctionHub.Application.Errors;
 using AuctionHub.Application.Identity;
 using AuctionHub.Application.Interfaces;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 
 namespace AuctionHub.Api.Auth;
 
@@ -13,7 +14,10 @@ public class CsrfMiddleware(RequestDelegate next, ITokenGenerator tokenGenerator
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (!Safe.Contains(context.Request.Method))
+        var endpoint = context.GetEndpoint();
+        var isAnonymous = endpoint?.Metadata.GetMetadata<IAllowAnonymous>() != null;
+
+        if (!Safe.Contains(context.Request.Method) && !isAnonymous)
         {
             await context.AuthenticateAsync(SessionAuthHandler.Scheme);
 

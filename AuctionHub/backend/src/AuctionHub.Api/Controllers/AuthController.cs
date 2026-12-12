@@ -14,6 +14,7 @@ namespace AuctionHub.Api.Controllers;
 [Route("auth")]
 public class AuthController(IdentityService identity) : ControllerBase
 {
+    [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct)
     {    
@@ -24,6 +25,7 @@ public class AuthController(IdentityService identity) : ControllerBase
         return StatusCode(201, ToResponse(result.User, result.CsrfToken));
     }
 
+    [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
     {
