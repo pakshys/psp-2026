@@ -29,9 +29,7 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
     {
         var command = new CommandDefinition(
             """
-            SELECT id, seller_id, title, description, category, type, state,
-                start_at, end_at, revision, offer_sequence, highest_offer_id,
-                created_at, updated_at, ended_at, cancelled_at, cancelled_by, cancellation_reason
+            SELECT *
             FROM auctions
             WHERE id = @AuctionId
             FOR UPDATE
