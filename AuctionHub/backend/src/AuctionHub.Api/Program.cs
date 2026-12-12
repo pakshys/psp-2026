@@ -16,6 +16,7 @@ using AuctionHub.Api.Middleware;
 using System.Text.Json.Serialization;
 using AuctionHub.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -92,6 +93,14 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options 
 });
 
 var app = builder.Build();
+
+var frontendPath = Path.GetFullPath(
+    Path.Combine(builder.Environment.ContentRootPath, "..", "..", "..", "frontend")
+);
+var frontendFiles = new PhysicalFileProvider(frontendPath);
+
+app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontendFiles });
+app.UseStaticFiles(new StaticFileOptions { FileProvider = frontendFiles });
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
