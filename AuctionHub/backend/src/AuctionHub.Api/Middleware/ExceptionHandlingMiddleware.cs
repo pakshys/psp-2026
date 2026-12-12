@@ -15,7 +15,12 @@ public sealed class ExceptionHandlingMiddleware(
         }
         catch (AppException ex)
         {
-            await Write(context, StatusFor(ex.Code), ex.Code, ex.Message, ex.Details);
+            // Validation details are a map of field names under "fields".
+            object? details = ex.Code == ErrorCodes.ValidationError
+                ? new { fields = ex.Details }
+                : ex.Details;
+
+            await Write(context, StatusFor(ex.Code), ex.Code, ex.Message, details);
         }
         catch (Exception ex)
         {

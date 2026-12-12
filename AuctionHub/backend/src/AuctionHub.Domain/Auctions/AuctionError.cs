@@ -12,12 +12,12 @@ public enum AuctionErrorCode
     FORBIDDEN
 }
 
-public record AuctionError(AuctionErrorCode Code, string Message, long? AmountCents = null)
+public record AuctionError(AuctionErrorCode Code, string Message, long? AmountCents = null, string? Field = null)
 {
     // AmountCents carries minimumBidCents for BidTooLow and currentPriceCents for PriceChanged.
 
-    public static AuctionError Validation(string message) =>
-        new(AuctionErrorCode.VALIDATION_ERROR, message);
+    public static AuctionError Validation(string message, string? field = null) =>
+        new(AuctionErrorCode.VALIDATION_ERROR, message, Field: field);
 
     public static AuctionError NotActive() =>
         new(AuctionErrorCode.AUCTION_NOT_ACTIVE, "Auction is not active.");

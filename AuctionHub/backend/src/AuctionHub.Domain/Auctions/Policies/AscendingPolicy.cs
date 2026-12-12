@@ -11,27 +11,27 @@ public class AscendingPolicy : IAuctionPolicy
         List<AuctionError> errors = new List<AuctionError>();
         if (config.StartingPriceCents is null)
         {
-            errors.Add(AuctionError.Validation("starting price is required"));
+            errors.Add(AuctionError.Validation("starting price is required", "pricing.startingPriceCents"));
         }
         else if (config.StartingPriceCents <= 0 || config.StartingPriceCents > AuctionLimits.MaxPriceCents)
         {
-            errors.Add(AuctionError.Validation($"starting price must be between 1 and {AuctionLimits.MaxPriceCents}"));
+            errors.Add(AuctionError.Validation($"starting price must be between 1 and {AuctionLimits.MaxPriceCents}", "pricing.startingPriceCents"));
         }
 
         if (config.IncrementCents is null)
         {
-            errors.Add(AuctionError.Validation("minimum increment is required"));
+            errors.Add(AuctionError.Validation("minimum increment is required", "pricing.incrementCents"));
         }
         else if (config.IncrementCents <= 0 || config.IncrementCents > AuctionLimits.MaxPriceCents)
         {
-            errors.Add(AuctionError.Validation($"minimum increment must be between 1 and {AuctionLimits.MaxPriceCents}"));
+            errors.Add(AuctionError.Validation($"minimum increment must be between 1 and {AuctionLimits.MaxPriceCents}", "pricing.incrementCents"));
         }
 
         // Fields of other auction types must stay empty
-        PriceConfigChecks.RejectIfSet(config.FloorPriceCents, "floor price", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.DecrementCents, "decrement", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.StepSeconds, "step seconds", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.MinimumOfferCents, "minimum offer", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.FloorPriceCents, "floor price", "pricing.floorPriceCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.DecrementCents, "decrement", "pricing.decrementCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.StepSeconds, "step seconds", "pricing.stepSeconds", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.MinimumOfferCents, "minimum offer", "pricing.minimumOfferCents", Type, errors);
 
         return errors;
 

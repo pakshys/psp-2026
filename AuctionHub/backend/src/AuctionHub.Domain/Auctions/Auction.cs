@@ -77,43 +77,43 @@ public class Auction
         // Title
         string? title = Title?.Trim();
         if (string.IsNullOrEmpty(title))
-            errors.Add(AuctionError.Validation("title is required"));
+            errors.Add(AuctionError.Validation("title is required", "title"));
         else if (title.Length < AuctionLimits.MinTitleLength || title.Length > AuctionLimits.MaxTitleLength)
             errors.Add(AuctionError.Validation(
-                $"title must be between {AuctionLimits.MinTitleLength} and {AuctionLimits.MaxTitleLength} characters"));
+                $"title must be between {AuctionLimits.MinTitleLength} and {AuctionLimits.MaxTitleLength} characters", "title"));
 
         // Description
         string? description = Description?.Trim();
         if (string.IsNullOrEmpty(description))
-            errors.Add(AuctionError.Validation("description is required"));
+            errors.Add(AuctionError.Validation("description is required", "description"));
         else if (description.Length < AuctionLimits.MinDescriptionLength || description.Length > AuctionLimits.MaxDescriptionLength)
             errors.Add(AuctionError.Validation(
-                $"description must be between {AuctionLimits.MinDescriptionLength} and {AuctionLimits.MaxDescriptionLength} characters"));
+                $"description must be between {AuctionLimits.MinDescriptionLength} and {AuctionLimits.MaxDescriptionLength} characters", "description"));
 
         // Category
         if (Category is null)
-            errors.Add(AuctionError.Validation("category is required"));
+            errors.Add(AuctionError.Validation("category is required", "category"));
 
         // Schedule
         if (StartAt is null)
-            errors.Add(AuctionError.Validation("start time is required"));
+            errors.Add(AuctionError.Validation("start time is required", "startAt"));
         else
         {
             TimeSpan delay = StartAt.Value - now;
             if (delay < AuctionLimits.MinStartDelay || delay > AuctionLimits.MaxStartDelay)
                 errors.Add(AuctionError.Validation(
-                    $"start time must be between {AuctionLimits.MinStartDelay.TotalMinutes} minutes and {AuctionLimits.MaxStartDelay.TotalDays} days from now"));
+                    $"start time must be between {AuctionLimits.MinStartDelay.TotalMinutes} minutes and {AuctionLimits.MaxStartDelay.TotalDays} days from now", "startAt"));
         }
 
         if (EndAt is null)
-            errors.Add(AuctionError.Validation("end time is required"));
+            errors.Add(AuctionError.Validation("end time is required", "endAt"));
 
         if (StartAt is not null && EndAt is not null)
         {
             TimeSpan duration = EndAt.Value - StartAt.Value;
             if (duration < AuctionLimits.MinDuration || duration > AuctionLimits.MaxDuration)
                 errors.Add(AuctionError.Validation(
-                    $"duration must be between {AuctionLimits.MinDuration.TotalMinutes} minutes and {AuctionLimits.MaxDuration.TotalDays} days"));
+                    $"duration must be between {AuctionLimits.MinDuration.TotalMinutes} minutes and {AuctionLimits.MaxDuration.TotalDays} days", "endAt"));
 
             errors.AddRange(policy.ValidateConfig(PriceConfig, StartAt.Value, EndAt.Value));
         }
@@ -170,7 +170,7 @@ public class Auction
        
         reason = reason?.Trim() ?? "";
         if (reason.Length < AuctionLimits.MinCancelReasonLength || reason.Length > AuctionLimits.MaxCancelReasonLength)
-            return AuctionError.Validation($"reason must be between {AuctionLimits.MinCancelReasonLength} and {AuctionLimits.MaxCancelReasonLength} characters");
+            return AuctionError.Validation($"reason must be between {AuctionLimits.MinCancelReasonLength} and {AuctionLimits.MaxCancelReasonLength} characters", "reason");
 
         State = AuctionState.CANCELLED;
         CancelledAt = now;

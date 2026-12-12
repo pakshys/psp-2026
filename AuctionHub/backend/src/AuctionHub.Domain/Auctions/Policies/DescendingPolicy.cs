@@ -8,19 +8,19 @@ public class DescendingPolicy : IAuctionPolicy
     public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset startAt, DateTimeOffset endAt)
     {
         List<AuctionError> errors = new List<AuctionError>();
-        bool startOk = CheckPrice(config.StartingPriceCents, "starting price", errors);
-        bool floorOk = CheckPrice(config.FloorPriceCents, "floor price", errors);
-        bool decrementOk = CheckPrice(config.DecrementCents, "decrement", errors);
+        bool startOk = CheckPrice(config.StartingPriceCents, "starting price", "pricing.startingPriceCents", errors);
+        bool floorOk = CheckPrice(config.FloorPriceCents, "floor price", "pricing.floorPriceCents", errors);
+        bool decrementOk = CheckPrice(config.DecrementCents, "decrement", "pricing.decrementCents", errors);
 
         bool stepOk = false;
         if (config.StepSeconds is null)
         {
-            errors.Add(AuctionError.Validation("step seconds is required"));
+            errors.Add(AuctionError.Validation("step seconds is required", "pricing.stepSeconds"));
         }
         else if (config.StepSeconds < AuctionLimits.MinStepSeconds || config.StepSeconds > AuctionLimits.MaxStepSeconds)
         {
             errors.Add(AuctionError.Validation(
-                $"step seconds must be between {AuctionLimits.MinStepSeconds} and {AuctionLimits.MaxStepSeconds}"));
+                $"step seconds must be between {AuctionLimits.MinStepSeconds} and {AuctionLimits.MaxStepSeconds}", "pricing.stepSeconds"));
         }
         else
         {
@@ -32,7 +32,7 @@ public class DescendingPolicy : IAuctionPolicy
         if (startOk && floorOk)
         {
             if (config.StartingPriceCents <= config.FloorPriceCents)
-                errors.Add(AuctionError.Validation("starting price must be greater than floor price"));
+                errors.Add(AuctionError.Validation("starting price must be greater than floor price", "pricing.startingPriceCents"));
             else
                 startAboveFloor = true;
         }
@@ -49,12 +49,12 @@ public class DescendingPolicy : IAuctionPolicy
             long secondsToFloor = stepsToFloor * config.StepSeconds!.Value;
 
             if (secondsToFloor >= (endAt - startAt).TotalSeconds)
-                errors.Add(AuctionError.Validation("floor price must be reached before the auction ends"));
+                errors.Add(AuctionError.Validation("floor price must be reached before the auction ends", "pricing.decrementCents"));
         }
 
         // Fields of other auction types must stay empty
-        PriceConfigChecks.RejectIfSet(config.IncrementCents, "increment", Type, errors);
-        PriceConfigChecks.RejectIfSet(config.MinimumOfferCents, "minimum offer", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.IncrementCents, "increment", "pricing.incrementCents", Type, errors);
+        PriceConfigChecks.RejectIfSet(config.MinimumOfferCents, "minimum offer", "pricing.minimumOfferCents", Type, errors);
 
         return errors;
     }
@@ -77,16 +77,16 @@ public class DescendingPolicy : IAuctionPolicy
     }
 
     // Returns true when the value is present and within range; otherwise adds an error.
-    private static bool CheckPrice(long? value, string name, List<AuctionError> errors)
+    private static bool CheckPrice(long? value, string name, string field, List<AuctionError> errors)
     {
         if (value is null)
         {
-            errors.Add(AuctionError.Validation($"{name} is required"));
+            errors.Add(AuctionError.Validation($"{name} is required", field));
             return false;
         }
         if (value <= 0 || value > AuctionLimits.MaxPriceCents)
         {
-            errors.Add(AuctionError.Validation($"{name} must be between 1 and {AuctionLimits.MaxPriceCents}"));
+            errors.Add(AuctionError.Validation($"{name} must be between 1 and {AuctionLimits.MaxPriceCents}", field));
             return false;
         }
         return true;
