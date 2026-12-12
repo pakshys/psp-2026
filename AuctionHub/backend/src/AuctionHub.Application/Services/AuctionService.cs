@@ -6,7 +6,7 @@ using AuctionHub.Application.Models;
 
 namespace AuctionHub.Application.Services;
 
-public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users)
+public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users, IEnumerable<IAuctionPolicy> policies)
 {
     public async Task<Auction> CreateDraftAsync
     (
@@ -78,6 +78,23 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserR
         {
             throw new ForbiddenException();
         }
+        return auction;
+    }
+
+    public async Task<Auction> PublishAsync(Guid auctionId, Guid userId, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+        if (!await users.LockForParticipationAsync(userId, ct))
+            throw new AccountBlockedException();
+
+        Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
+        var now = await uow.GetDbTimeAsync(ct);
+
+        IAuctionPolicy policy = policies.First(p => p.Type == auction.Type);
+        AuctionErrors.ThrowIfErrors(auction.Publish(now, policy));
+
+        await auctions.MarkPublishedAsync(auction, ct);
+        await uow.CommitAsync(ct);
         return auction;
     }
 

@@ -103,10 +103,13 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         throw new NotImplementedException();
     }
 
-    [Authorize, HttpPost("{id:guid}/publish")]
-    public Task<ActionResult<AuctionDetail>> PublishAuctionDraft(Guid id, CancellationToken ct)
-    {    
-        throw new NotImplementedException();
+    // [Authorize, HttpPost("{id:guid}/publish")]
+    [AllowAnonymous, HttpPost("{id:guid}/publish")]   // TEMPORARY until auth exists
+    public async Task<ActionResult<AuctionDetail>> PublishAuctionDraft(Guid id, CancellationToken ct)
+    {
+        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
+        var auction = await auctionService.PublishAsync(id, seller!.Id, ct);
+        return Ok(AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
     [Authorize, HttpPost("{id:guid}/cancel")]
     public Task<ActionResult<AuctionDetail>> CancelAuction(Guid id, ReasonRequest request, CancellationToken ct)
