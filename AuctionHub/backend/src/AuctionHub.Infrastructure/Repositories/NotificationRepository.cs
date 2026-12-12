@@ -1,3 +1,4 @@
+using System.Transactions;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Application.Services;
 using AuctionHub.Domain.Notifications;
@@ -37,6 +38,7 @@ public class NotificationRepository(UnitOfWork uow) : INotificationRepository
                     cursor,
                     clampedLimit,
                 },
+                transaction: uow.Transaction,
                 cancellationToken: ct
             )
         );
@@ -64,7 +66,7 @@ public class NotificationRepository(UnitOfWork uow) : INotificationRepository
             )
         );
 
-        return await uow.Connection.QuerySingleAsync<Notification>(
+        return await uow.Connection.QuerySingleOrDefaultAsync<Notification>(
             new CommandDefinition(
                 """
                 SELECT *
