@@ -13,18 +13,25 @@ namespace AuctionHub.Api.Controllers;
 public class AuctionsController(AuctionService auctionService, AuctionQueryService queryService, IUserRepository users) : ControllerBase
 {
     [HttpGet]
-    public Task<ActionResult<PublicAuctionList>> ListAuctions(
-            [FromQuery] string? q,
-            [FromQuery] string? category,
-            [FromQuery] string? auctionType,
-            [FromQuery] string? state,
-            [FromQuery] int? limit,
-            [FromQuery] string? cursor,
-            CancellationToken ct
-        )
+    public async Task<ActionResult<PublicAuctionList>> ListAuctions(
+        [FromQuery] string? q,
+        [FromQuery] string? category,
+        [FromQuery(Name = "type")] string? type,
+        [FromQuery] string? state,
+        [FromQuery] int? limit,
+        [FromQuery] string? cursor,
+        CancellationToken ct)
+    {
+        Guid? viewerId = User.Identity?.IsAuthenticated == true ? User.UserId() : null;
 
-    {    
-        throw new NotImplementedException();
+        var page = await queryService.ListPublicAsync(q, category, type, state, limit, cursor, viewerId, ct);
+
+        return Ok(new PublicAuctionList
+        {
+            Items = page.Items.Select(AuctionMapper.ToPublicDetail).ToList(),
+            NextCursor = page.NextCursor,
+            ServerTime = page.ServerTime,
+        });
     }
 
     [Authorize, HttpPost]
