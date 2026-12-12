@@ -1,0 +1,32 @@
+@host = https://localhost:7085/api/v1
+@json = application/json
+
+### register returns 201, Set-Cookie, body has user + csrfToken
+# @name register
+POST {{host}}/auth/register
+Content-Type: {{json}}
+
+{
+  "email": "test@example.com",
+  "displayName": "tester",
+  "password": "test123456789"
+}
+
+### protected route without cookie returns 401
+
+### get session returns 200, body has user + csrfToken
+# @name session
+GET {{host}}/auth/session
+
+### list my sessions returns 200, one item, isCurrent true, nextCursor null
+GET {{host}}/sessions
+
+### logout without csrf header returns 403 CSRF_INVALID
+DELETE {{host}}/auth/session
+
+### logout with csrf header returns 204
+DELETE {{host}}/auth/session
+X-CSRF-Token: {{session.response.body.$.csrfToken}}
+
+### get session after logout returns 401 UNAUTHENTICATED
+GET {{host}}/auth/session
