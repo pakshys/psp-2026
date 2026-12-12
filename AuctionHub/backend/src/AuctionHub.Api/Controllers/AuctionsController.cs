@@ -97,10 +97,13 @@ public class AuctionsController(AuctionService auctionService, IUserRepository u
         return Ok(AuctionMapper.ToDetail(auction, seller.DisplayName, auction.UpdatedAt));
     }
 
-    [Authorize, HttpDelete("{id:guid}")]
-    public Task<IActionResult> DeleteAuction(Guid id, CancellationToken ct)
+    // [Authorize, HttpDelete("{id:guid}")]
+    [AllowAnonymous, HttpDelete("{id:guid}")]   // TEMPORARY until auth exists
+    public async Task<IActionResult> DeleteAuction(Guid id, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        var seller = await users.GetByEmailAsync("seller@example.com");   // TEMPORARY
+        await auctionService.DeleteDraftAsync(id, seller!.Id, ct);
+        return NoContent();
     }
 
     // [Authorize, HttpPost("{id:guid}/publish")]

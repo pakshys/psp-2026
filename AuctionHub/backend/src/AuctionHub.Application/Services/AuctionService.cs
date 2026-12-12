@@ -98,4 +98,19 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserR
         return auction;
     }
 
+    public async Task DeleteDraftAsync(Guid auctionId, Guid userId, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+        if (!await users.LockForParticipationAsync(userId, ct))
+        {
+            throw new AccountBlockedException();
+        }
+
+        Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
+        AuctionErrors.ThrowIfError(auction.EnsureDeletable());
+
+        await auctions.DeleteDraftAsync(auction.Id, ct);
+        await uow.CommitAsync(ct);
+    }
+
 }
