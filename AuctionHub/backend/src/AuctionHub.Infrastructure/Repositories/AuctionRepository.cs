@@ -223,4 +223,47 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             new { auction.Id, auction.CancelledBy, auction.CancellationReason, auction.UpdatedAt },
             uow.Transaction, cancellationToken: ct));
     }
+
+    public async Task<Auction?> GetAuctionAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            "SELECT * FROM auctions WHERE id = @AuctionId",
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+
+        var auction = await uow.Connection.QuerySingleOrDefaultAsync<Auction>(command);
+        if (auction is null) return null;
+
+        var config = await GetPriceConfigAsync(auction.Id, ct);
+        auction.PriceConfig = config ?? new AuctionPriceConfig { AuctionId = auction.Id };
+        return auction;
+    }
+
+    public async Task<long?> GetHighestOfferAmountAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            "SELECT MAX(amount_cents) FROM offers WHERE auction_id = @AuctionId",
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleAsync<long?>(command);
+    }
+
+    public async Task<bool> IsWatchingAsync(Guid userId, Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            "SELECT EXISTS (SELECT 1 FROM watches WHERE user_id = @UserId AND auction_id = @AuctionId)",
+            new { UserId = userId, AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleAsync<bool>(command);
+    }
+
+    public async Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT auction_id, outcome::text AS outcome, winning_offer_id, winner_id,
+                winning_amount_cents, settled_at
+            FROM auction_results
+            WHERE auction_id = @AuctionId
+            """,
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleOrDefaultAsync<AuctionResult>(command);
+    }
 }
