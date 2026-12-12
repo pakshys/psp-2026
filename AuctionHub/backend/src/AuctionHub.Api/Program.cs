@@ -11,8 +11,11 @@ using AuctionHub.Infrastructure.Utilities;
 using Dapper;
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
+using AuctionHub.Infrastructure.HealthChecks;
 using AuctionHub.Api.Middleware;
 using System.Text.Json.Serialization;
+using AuctionHub.Api.Auth;
+using Microsoft.AspNetCore.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -41,8 +44,8 @@ builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 builder.Services.AddScoped<IAuctionRepository, AuctionRepository>();
 builder.Services.AddScoped<IAuctionTransitions, AuctionTransitions>();
 builder.Services.AddScoped<IOfferRepository, OfferRepository>();
-builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
-builder.Services.AddScoped<ITokenGenerator, TokenGenerator>();
+builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
+builder.Services.AddSingleton<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IdentityService>();
@@ -52,6 +55,8 @@ builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>(
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
+builder.Services.AddHealthChecks().AddCheck<HealthCheck>("database");
+
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<OfferService>();
@@ -59,6 +64,10 @@ builder.Services.AddScoped<IAuctionPolicy, AscendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, DescendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, SealedPolicy>();
 builder.Services.AddScoped<IIdentityService, AuctionHub.Api.Services.IdentityService>();
+
+builder.Services
+    .AddAuthentication(SessionAuthHandler.Scheme)
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.Scheme, null);
 builder.Services.AddAuthorization();
 
 builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options =>
@@ -145,9 +154,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
-
 app.UseHttpsRedirection();
-
+app.UseRouting();
+app.UseAuthentication();
+app.UseMiddleware<CsrfMiddleware>();
 app.UseAuthorization();
 
 var api = app.MapGroup("/api/v1");
