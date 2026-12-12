@@ -3,10 +3,12 @@
 using AuctionHub.Application.Errors;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Application.Models;
+using AuctionHub.Domain.Accounts;
 
 namespace AuctionHub.Application.Services;
 
-public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users)
+public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users,
+    IAuctionTransitions transitions, IEnumerable<IAuctionPolicy> policies)
 {
     public async Task<Auction> CreateDraftAsync
     (
@@ -78,6 +80,66 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserR
         {
             throw new ForbiddenException();
         }
+        return auction;
+    }
+
+    public async Task<Auction> PublishAsync(Guid auctionId, Guid userId, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+        if (!await users.LockForParticipationAsync(userId, ct))
+            throw new AccountBlockedException();
+
+        Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
+        var now = await uow.GetDbTimeAsync(ct);
+
+        IAuctionPolicy policy = policies.First(p => p.Type == auction.Type);
+        AuctionErrors.ThrowIfErrors(auction.Publish(now, policy));
+
+        await auctions.MarkPublishedAsync(auction, ct);
+        await uow.CommitAsync(ct);
+        return auction;
+    }
+
+    public async Task DeleteDraftAsync(Guid auctionId, Guid userId, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+        if (!await users.LockForParticipationAsync(userId, ct))
+        {
+            throw new AccountBlockedException();
+        }
+
+        Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
+        AuctionErrors.ThrowIfError(auction.EnsureDeletable());
+
+        await auctions.DeleteDraftAsync(auction.Id, ct);
+        await uow.CommitAsync(ct);
+    }
+
+    public async Task<Auction> CancelAsync(Guid auctionId, Guid userId, string? reason, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+
+        if (!await users.LockForParticipationAsync(userId, ct))
+            throw new AccountBlockedException();
+        var user = await users.GetByIdAsync(userId) ?? throw new UnauthenticatedException();
+
+        var snapshot = await auctions.GetForUpdateAsync(auctionId, ct) ?? throw new NotFoundException();
+        var now = await uow.GetDbTimeAsync(ct);
+
+        await transitions.ApplyDueAsync(snapshot, now, ct);
+
+        Auction auction = (await auctions.GetAuctionForUpdateAsync(auctionId, ct))!;
+
+        if (auction.State == AuctionState.DRAFT && auction.SellerId != userId)
+            throw new NotFoundException();
+
+        AuctionError? error = user.Role == Role.ADMIN
+            ? auction.CancelByAdmin(userId, reason, now)
+            : auction.CancelBySeller(userId, reason, now);
+        AuctionErrors.ThrowIfError(error);
+
+        await auctions.MarkCancelledAsync(auction, ct);
+        await uow.CommitAsync(ct);
         return auction;
     }
 

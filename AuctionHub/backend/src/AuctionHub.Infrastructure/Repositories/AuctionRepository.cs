@@ -147,4 +147,80 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             auction.PriceConfig,
             uow.Transaction, cancellationToken: ct));
     }
+
+    public async Task DeleteDraftAsync(Guid auctionId, CancellationToken ct)
+    {
+        int deleted = await uow.Connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM auctions WHERE id = @AuctionId AND state = 'DRAFT'",
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct));
+
+        if (deleted != 1)
+            throw new InvalidOperationException($"Auction {auctionId} is not a draft or does not exist.");
+    }
+
+    public async Task MarkPublishedAsync(Auction auction, CancellationToken ct)
+    {
+        int updated = await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE auctions
+            SET state = 'SCHEDULED',
+                title = @Title,
+                description = @Description,
+                revision = @Revision,
+                updated_at = @UpdatedAt
+            WHERE id = @Id AND state = 'DRAFT'
+            """,
+            new { auction.Id, auction.Title, auction.Description, auction.Revision, auction.UpdatedAt },
+            uow.Transaction, cancellationToken: ct));
+
+        if (updated != 1)
+            throw new InvalidOperationException($"Auction {auction.Id} is not a draft or does not exist.");
+
+        await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO audit_actions (actor_id, auction_id, target_user_id, action, reason, created_at)
+            VALUES (@SellerId, @Id, NULL, 'PUBLISHED', NULL, @UpdatedAt)
+            """,
+            new { auction.SellerId, auction.Id, auction.UpdatedAt },
+            uow.Transaction, cancellationToken: ct));
+    }
+
+    public async Task MarkCancelledAsync(Auction auction, CancellationToken ct)
+    {
+        int updated = await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            UPDATE auctions
+            SET state = 'CANCELLED',
+                cancelled_at = @CancelledAt,
+                cancelled_by = @CancelledBy,
+                cancellation_reason = @CancellationReason,
+                revision = @Revision,
+                updated_at = @UpdatedAt
+            WHERE id = @Id AND state IN ('SCHEDULED', 'ACTIVE')
+            """,
+            new
+            {
+                auction.Id,
+                auction.CancelledAt,
+                auction.CancelledBy,
+                auction.CancellationReason,
+                auction.Revision,
+                auction.UpdatedAt
+            },
+            uow.Transaction, cancellationToken: ct));
+
+        if (updated != 1)
+            throw new InvalidOperationException($"Auction {auction.Id} is not cancellable.");
+
+        await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO audit_actions (actor_id, auction_id, target_user_id, action, reason, created_at)
+            VALUES (@CancelledBy, @Id, NULL, 'CANCELLED', @CancellationReason, @UpdatedAt);
+
+            INSERT INTO outbox_events (auction_id, kind, payload, occurred_at, attempts, next_attempt_at)
+            VALUES (@Id, 'AUCTION_CANCELLED', '{}'::jsonb, @UpdatedAt, 0, @UpdatedAt);
+            """,
+            new { auction.Id, auction.CancelledBy, auction.CancellationReason, auction.UpdatedAt },
+            uow.Transaction, cancellationToken: ct));
+    }
 }
