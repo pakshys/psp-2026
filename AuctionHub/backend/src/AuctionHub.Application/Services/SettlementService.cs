@@ -17,6 +17,7 @@ public sealed class SettlementService(
     IAuctionRepository auctions,
     IAuctionTransitions transitions,
     IOfferRepository offers,
+    IEventStreamService eventStream,
     IEnumerable<IAuctionPolicy> policies)
 {
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
@@ -55,7 +56,7 @@ public sealed class SettlementService(
         {
             var missingTime = await uow.GetDbTimeAsync(ct);
             return await Finish(PurchaseCommandResult.Rejected(404, "NOT_FOUND", "Auction not found.", missingTime),
-                buyerId, key, hash, path, missingTime, ct);
+                buyerId, key, hash, path, missingTime, null, ct);
         }
 
         var now = await uow.GetDbTimeAsync(ct);
@@ -63,11 +64,11 @@ public sealed class SettlementService(
 
         if (auction.State == AuctionState.DRAFT)
             return await Finish(PurchaseCommandResult.Rejected(404, "NOT_FOUND", "Auction not found.", now),
-                buyerId, key, hash, path, now, ct);
+                buyerId, key, hash, path, now, null, ct);
 
         if (!canParticipate)
             return await Finish(PurchaseCommandResult.Rejected(403, "ACCOUNT_BLOCKED", "Your account is blocked.", now),
-                buyerId, key, hash, path, now, ct);
+                buyerId, key, hash, path, now, null, ct);
 
         AuctionError? error = auction.SellerId == buyerId
             ? AuctionError.Forbidden("You cannot purchase your own auction.")
@@ -99,7 +100,7 @@ public sealed class SettlementService(
                 ? new Dictionary<string, long> { [error.Code == AuctionErrorCode.BID_TOO_LOW ? "minimumBidCents" : "currentPriceCents"] = amount }
                 : null;
             return await Finish(PurchaseCommandResult.Rejected(status, error.Code.ToString(), error.Message, now, details),
-                buyerId, key, hash, path, now, ct);
+                buyerId, key, hash, path, now, auction.Revision, ct);
         }
 
         var revision = auction.Revision + 1;
@@ -119,7 +120,7 @@ public sealed class SettlementService(
         await auctions.SettlePurchaseAsync(result, revision + 1, now, ct);
 
         return await Finish(PurchaseCommandResult.Accepted(offer, revision + 1, result, now),
-            buyerId, key, hash, path, now, ct);
+            buyerId, key, hash, path, now, revision, ct);
 
         async Task<PurchaseCommandResult> Finish(
             PurchaseCommandResult response,
@@ -128,6 +129,7 @@ public sealed class SettlementService(
             string requestHash,
             string requestPath,
             DateTimeOffset decisionTime,
+            long? revision,
             CancellationToken cancellationToken)
         {
             if (response.Status is 201 or 409)
@@ -138,6 +140,10 @@ public sealed class SettlementService(
                     decisionTime, cancellationToken);
             }
             await uow.CommitAsync(cancellationToken);
+
+            if (revision is not null)
+                eventStream.PublishAuctionUpdated(auctionId, revision.Value);
+
             return response;
         }
     }
