@@ -17,7 +17,8 @@ public sealed class OfferService(
     IAuctionRepository auctions,
     IAuctionTransitions transitions,
     IOfferRepository offers,
-    IEnumerable<IAuctionPolicy> policies)
+    IEnumerable<IAuctionPolicy> policies,
+    IEventStreamService eventStream)
 {
     private static readonly TimeSpan Retention = TimeSpan.FromDays(7);
 
@@ -135,7 +136,11 @@ public sealed class OfferService(
             : null;
 
         await offers.SaveAcceptedAsync(offer, revision, payload, ct);
-        return await Finish(OfferCommandResult.Accepted(offer, revision, now));
+        var result = await Finish(OfferCommandResult.Accepted(offer, revision, now));
+
+        eventStream.PublishAuctionUpdated(auctionId, revision);
+
+        return result;
     }
 
     public async Task<(bool Found, Offer? Offer)> GetMyOfferAsync(
