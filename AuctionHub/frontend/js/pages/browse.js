@@ -1,3 +1,12 @@
+import { apiRequest } from '../core/api.js';
+import { bootPage } from '../core/page.js';
+import { escapeHtml } from '../lib/dom.js';
+import { formatEur } from '../lib/money.js';
+import { formatTime } from '../lib/datetime.js';
+import { getImageItems } from '../lib/images.js';
+
+const POLL_INTERVAL_MS = 5000;
+
 let nextCursor = null;
 let currentCursor = null;
 let pollTimer = null;
@@ -73,14 +82,16 @@ function renderAuctionList(items) {
 async function loadAuctions(cursor = null) {
   currentCursor = cursor;
   const queryString = buildFilterQuery(cursor);
+
   try {
     const data = await apiRequest(`/auctions?${queryString}`);
     nextCursor = data.nextCursor;
     document.getElementById('next-page-btn').disabled = !nextCursor;
     renderAuctionList(data.items);
   } catch (err) {
+    const msg = escapeHtml(err?.message || 'Could not load auctions.');
     document.getElementById('auction-list').innerHTML =
-      `<div class="tile notification-banner notification-error">${escapeHtml(err?.message || 'Could not load auctions.')}</div>`;
+      `<div class="tile notification-banner notification-error">${msg}</div>`;
   }
 }
 
@@ -92,15 +103,20 @@ function resetFiltersAndReload() {
   loadAuctions(null);
 }
 
-function startPolling() {
+function stopPolling() {
   if (pollTimer) {
     clearInterval(pollTimer);
+    pollTimer = null;
   }
+}
+
+function startPolling() {
+  stopPolling();
   pollTimer = setInterval(() => {
     if (!currentCursor) {
       loadAuctions(null);
     }
-  }, 5000);
+  }, POLL_INTERVAL_MS);
 }
 
 function setupPageEvents() {
@@ -113,13 +129,15 @@ function setupPageEvents() {
   document.getElementById('next-page-btn').addEventListener('click', () => {
     loadAuctions(nextCursor);
   });
+
+  window.addEventListener('beforeunload', stopPolling);
 }
 
-async function startPage() {
-  setupPageEvents();
-  await initNavigation('browse');
-  await loadAuctions(null);
-  startPolling();
-}
-
-startPage();
+bootPage({
+  nav: 'browse',
+  setup: setupPageEvents,
+  init: async () => {
+    await loadAuctions(null);
+    startPolling();
+  }
+});
