@@ -17,6 +17,7 @@ using System.Text.Json.Serialization;
 using AuctionHub.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
+using AuctionHub.Application.Options;
 using AuctionHub.Infrastructure.Storage;
 using AuctionHub.Domain.Moderation;
 
@@ -25,6 +26,10 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString =
     builder.Configuration["DATABASE_URL"] ?? throw new Exception("DATABASE_URL is not set");
 
+var pushOptions = builder.Configuration.GetSection("Push").Get<PushOptions>() ?? new PushOptions();
+if (string.IsNullOrWhiteSpace(pushOptions.VapidPublicKey))
+    throw new Exception("Push:VapidPublicKey is not set");
+builder.Services.AddSingleton(pushOptions);
 DbSetup.Migrate(connectionString);
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
@@ -72,6 +77,8 @@ builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<WatchlistService>();
 builder.Services.AddScoped<IdentityService>();
 builder.Services.AddScoped<AuctionService>();
+builder.Services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
+builder.Services.AddScoped<PushSubscriptionService>();
 builder.Services.AddScoped<ModerationService>();
 builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());

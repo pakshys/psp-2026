@@ -1,3 +1,4 @@
+const PUSH_SUB_ID_KEY = 'auctionhub.pushSubscriptionId';
 function showAccountMessage(text, isError = false) {
   showNotice('account-msg', text, isError);
 }
@@ -37,6 +38,8 @@ async function refreshPushStatusText() {
 }
 
 async function enablePush() {
+  const btn = document.getElementById('enable-push-btn');
+  btn.disabled = true;
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       showAccountMessage('Web Push is not supported in this browser.', true);
@@ -45,19 +48,22 @@ async function enablePush() {
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
       showAccountMessage('Push permission was not granted.', true);
-      await refreshPushStatusText();
       return;
     }
 
-    const keyData = await apiRequest('/push/public-key');
     const reg = await navigator.serviceWorker.register('/sw.js');
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
-    });
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      const keyData = await apiRequest('/push/public-key');
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey)
+      });
+    }
 
     const subJson = sub.toJSON();
-    await apiRequest('/push/subscriptions', {
+    const saved = await apiRequest('/push/subscriptions', {
       method: 'POST',
       body: {
         endpoint: subJson.endpoint,
@@ -68,32 +74,43 @@ async function enablePush() {
         deviceLabel: navigator.userAgent.slice(0, 60)
       }
     });
+    localStorage.setItem(PUSH_SUB_ID_KEY, saved.id);
 
     showAccountMessage('Push enabled on this browser.');
-    await Promise.all([refreshPushStatusText(), loadPushSubscriptions()]);
   } catch (err) {
     showAccountMessage(err?.message || 'Could not enable push.', true);
+  } finally {
+    btn.disabled = false;
+    await Promise.all([refreshPushStatusText(), loadPushSubscriptions()]);
   }
 }
 
 async function disablePush() {
+  const btn = document.getElementById('disable-push-btn');
+  btn.disabled = true;
   try {
     if ('serviceWorker' in navigator && 'PushManager' in window) {
       const reg = await navigator.serviceWorker.getRegistration();
       const sub = reg ? await reg.pushManager.getSubscription() : null;
       if (sub) {
-        const listData = await apiRequest('/push/subscriptions');
-        const matched = (listData.items || []).find((item) => item.endpoint === sub.endpoint);
-        if (matched) {
-          await apiRequest(`/push/subscriptions/${encodeURIComponent(matched.id)}`, { method: 'DELETE' });
+        const storedId = localStorage.getItem(PUSH_SUB_ID_KEY);
+        if (storedId) {
+          try {
+            await apiRequest(`/push/subscriptions/${encodeURIComponent(storedId)}`, { method: 'DELETE' });
+          } catch (err) {
+            if (err.status !== 404) throw err;
+          }
         }
         await sub.unsubscribe();
       }
     }
+    localStorage.removeItem(PUSH_SUB_ID_KEY);
     showAccountMessage('Push disabled on this browser.');
-    await Promise.all([refreshPushStatusText(), loadPushSubscriptions()]);
   } catch (err) {
     showAccountMessage(err?.message || 'Could not disable push.', true);
+  } finally {
+    btn.disabled = false;
+    await Promise.all([refreshPushStatusText(), loadPushSubscriptions()]);
   }
 }
 
@@ -128,10 +145,19 @@ async function loadPushSubscriptions() {
 async function removeSubscription(id) {
   try {
     await apiRequest(`/push/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+    if (localStorage.getItem(PUSH_SUB_ID_KEY) === id) {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const sub = reg ? await reg.pushManager.getSubscription() : null;
+      if (sub) await sub.unsubscribe();
+      localStorage.removeItem(PUSH_SUB_ID_KEY);
+    }
+
     showAccountMessage('Subscription removed.');
-    await Promise.all([loadPushSubscriptions(), refreshPushStatusText()]);
   } catch (err) {
     showAccountMessage(err?.message || 'Could not remove subscription.', true);
+  } finally {
+    await Promise.all([loadPushSubscriptions(), refreshPushStatusText()]);
   }
 }
 
