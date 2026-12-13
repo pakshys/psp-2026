@@ -353,6 +353,7 @@ th {
 }
 
 .auction-description {
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   margin-bottom: 16px;
 }

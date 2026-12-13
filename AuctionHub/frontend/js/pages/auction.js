@@ -47,6 +47,29 @@ function isCurrentUserSeller() {
   return currentUser.id === auction.seller.id;
 }
 
+function isCurrentUserAdmin() {
+  return String(currentUser?.role || '').toUpperCase() === 'ADMIN' || Boolean(currentUser?.isAdmin);
+}
+
+function canCancelAuction() {
+  if (!currentUser || !auction) {
+    return false;
+  }
+
+  const isSeller = isCurrentUserSeller();
+  const isAdmin = isCurrentUserAdmin();
+
+  if (isSeller) {
+    return auction.state === 'SCHEDULED';
+  }
+
+  if (isAdmin) {
+    return auction.state === 'SCHEDULED' || auction.state === 'ACTIVE';
+  }
+
+  return false;
+}
+
 function updateGalleryDisplay() {
   const galleryEl = document.getElementById('auc-gallery');
   const imgEl = document.getElementById('auc-gallery-img');
@@ -164,11 +187,7 @@ function renderSellerAndWatchControls() {
     watchBtn.classList.add('hidden');
   }
 
-  if (isSeller && auction.state === 'SCHEDULED') {
-    cancelBtn.classList.remove('hidden');
-  } else {
-    cancelBtn.classList.add('hidden');
-  }
+  cancelBtn.classList.toggle('hidden', !canCancelAuction());
 }
 
 function renderPriceAndForms() {
