@@ -13,7 +13,7 @@ public record PushKeys
 
 public record CreatePushSubscriptionRequest
 {
-    [Required, Url, StringLength(2048), RegularExpression("^https://")]
+    [Required, Url, StringLength(2048), RegularExpression("^https://.+$")]
     public required string Endpoint { get; init; }
 
     public required PushKeys Keys { get; init; }
