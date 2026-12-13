@@ -3,6 +3,8 @@ import { bootPage } from '../core/page.js';
 import { connectRealtime } from '../core/sse.js';
 import { getCurrentUser } from '../core/session.js';
 import { formatEur } from '../lib/money.js';
+import { auctionState } from './auction/state.js';
+import { showNextImage, showPreviousImage } from './auction/gallery.js';
 import {
   scheduleNextChangeRefresh,
   scheduleStartRefresh,
@@ -14,11 +16,14 @@ import {
   stopScheduledStartTimer,
   syncClockOffset
 } from './auction/timers.js';
+import {
+  cancelAuctionAction,
+  submitDescendingPurchaseAction,
+  submitOfferAction,
+  toggleWatchAction
+} from './auction/actions.js';
 
-const auctionId = new URLSearchParams(window.location.search).get('id');
 let auction = null;
-let galleryImages = [];
-let currentImageIndex = 0;
 let loadSeq = 0;
 let pendingKey = null;
 
@@ -76,58 +81,6 @@ function canCancelAuction() {
   return false;
 }
 
-function updateGalleryDisplay() {
-  const galleryEl = document.getElementById('auc-gallery');
-  const imgEl = document.getElementById('auc-gallery-img');
-  const counterEl = document.getElementById('auc-img-counter');
-  const prevBtn = document.getElementById('prev-img-btn');
-  const nextBtn = document.getElementById('next-img-btn');
-
-  if (!galleryEl || !imgEl) {
-    return;
-  }
-
-  if (galleryImages.length === 0) {
-    galleryEl.classList.add('hidden');
-    imgEl.removeAttribute('src');
-    return;
-  }
-
-  currentImageIndex = Math.max(0, Math.min(currentImageIndex, galleryImages.length - 1));
-  const activeImage = galleryImages[currentImageIndex];
-
-  galleryEl.classList.remove('hidden');
-  imgEl.src = activeImage.url;
-  imgEl.alt = auction?.title || 'Auction image';
-
-  if (counterEl) {
-    counterEl.textContent = `Image ${currentImageIndex + 1} of ${galleryImages.length}`;
-  }
-
-  const hasMultiple = galleryImages.length > 1;
-  if (prevBtn) {
-    prevBtn.disabled = !hasMultiple;
-  }
-  if (nextBtn) {
-    nextBtn.disabled = !hasMultiple;
-  }
-}
-
-function showPreviousImage() {
-  if (galleryImages.length <= 1) {
-    return;
-  }
-  currentImageIndex = (currentImageIndex - 1 + galleryImages.length) % galleryImages.length;
-  updateGalleryDisplay();
-}
-
-function showNextImage() {
-  if (galleryImages.length <= 1) {
-    return;
-  }
-  currentImageIndex = (currentImageIndex + 1) % galleryImages.length;
-  updateGalleryDisplay();
-}
 
 function renderAuctionImages() {
   galleryImages = getImageItems(auction?.images);
