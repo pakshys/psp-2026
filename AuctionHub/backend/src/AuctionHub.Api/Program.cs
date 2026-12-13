@@ -58,6 +58,8 @@ builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<WatchlistService>();
 builder.Services.AddScoped<IdentityService>();
 builder.Services.AddScoped<AuctionService>();
+builder.Services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
+builder.Services.AddScoped<PushSubscriptionService>();
 builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
 builder.Services.AddScoped<AuctionQueryService>();

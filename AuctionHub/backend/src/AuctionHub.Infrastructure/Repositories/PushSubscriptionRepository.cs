@@ -35,7 +35,7 @@ public class PushSubscriptionRepository(UnitOfWork uow) : IPushSubscriptionRepos
             new { endpoint }, uow.Transaction, cancellationToken: ct));
     }
 
-    public async Task UpdateKeysAndEnableAsync(Guid id, string p256dh, string auth, CancellationToken ct)
+    public async Task UpdateKeysAsync(Guid id, string p256dh, string auth, CancellationToken ct)
     {
         await uow.Connection.ExecuteAsync(new CommandDefinition(
             """
