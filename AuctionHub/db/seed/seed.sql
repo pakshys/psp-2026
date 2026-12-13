@@ -7,7 +7,8 @@ INSERT INTO users
   (gen_random_uuid(), 'bidder@example.com',  'Bidder',     '$PasswordHash$', 'MEMBER', NULL      ),
   (gen_random_uuid(), 'bidder2@example.com', 'Bidder2',    '$PasswordHash$', 'MEMBER', NULL      ),
   (gen_random_uuid(), 'watcher@example.com', 'Watcher',    '$PasswordHash$', 'MEMBER', NULL      ),
-  (gen_random_uuid(), 'blocked@example.com', 'Blocked',    '$PasswordHash$', 'MEMBER', now()     );
+  (gen_random_uuid(), 'blocked@example.com', 'Blocked',    '$PasswordHash$', 'MEMBER', now()     ),
+  (gen_random_uuid(), 'victim@example.com',  'Victim',     '$PasswordHash$', 'MEMBER', NULL      );
 
 INSERT INTO auctions
   (id,                seller_id,                                            title,               description, category,       type,         state,       start_at,                     end_at,                        revision, offer_sequence, ended_at, cancelled_at, cancelled_by,                                cancellation_reason) VALUES
@@ -58,3 +59,15 @@ INSERT INTO watches
 INSERT INTO push_subscriptions
   (id,                user_id,                                               endpoint, p256dh, auth, device_label,   created_at) VALUES
   (gen_random_uuid(), (SELECT id FROM users WHERE display_name = 'Watcher'), '',       '',     '',   'Smart fridge', now()     );
+
+INSERT INTO auction_price_configs
+  (auction_id, starting_price_cents, increment_cents, floor_price_cents, decrement_cents, step_seconds, minimum_offer_cents)
+SELECT id,
+       CASE WHEN type = 'ASCENDING' THEN 10000 ELSE NULL END,
+       CASE WHEN type = 'ASCENDING' THEN 500 ELSE NULL END,
+       CASE WHEN type = 'DESCENDING' THEN 5000 ELSE NULL END,
+       CASE WHEN type = 'DESCENDING' THEN 500 ELSE NULL END,
+       CASE WHEN type = 'DESCENDING' THEN 30 ELSE NULL END,
+       CASE WHEN type = 'SEALED' THEN 10000 ELSE NULL END
+FROM auctions
+WHERE title IN ('scheduled', 'starting', 'ascending active', 'same bidder', 'descending active', 'sealed active', 'cancelled', 'ending');

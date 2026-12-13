@@ -224,6 +224,58 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             uow.Transaction, cancellationToken: ct));
     }
 
+    public async Task<AuctionResult?> GetSettlementResultAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT auction_id AS AuctionId,
+                   outcome,
+                   winning_offer_id AS WinningOfferId,
+                   winner_id AS WinnerId,
+                   winning_amount_cents AS WinningAmountCents,
+                   settled_at AS SettledAt
+            FROM auction_results
+            WHERE auction_id = @AuctionId
+            """,
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleOrDefaultAsync<AuctionResult>(command);
+    }
+
+    public async Task SettlePurchaseAsync(AuctionResult result, long revision, DateTimeOffset now, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            INSERT INTO auction_results
+                   (auction_id, outcome, winning_offer_id, winner_id, winning_amount_cents, settled_at)
+            VALUES (@AuctionId, @Outcome::outcome, @WinningOfferId, @WinnerId, @WinningAmountCents, @SettledAt);
+
+            UPDATE auctions
+            SET state = 'ENDED', ended_at = @SettledAt, revision = @Revision,
+                updated_at = @SettledAt
+            WHERE id = @AuctionId;
+
+            INSERT INTO audit_actions (actor_id, auction_id, action, created_at)
+            VALUES (@WinnerId, @AuctionId, 'SETTLED', @SettledAt);
+
+            INSERT INTO outbox_events
+                   (auction_id, kind, payload, occurred_at, attempts, next_attempt_at)
+            VALUES (@AuctionId, 'AUCTION_ENDED', '{}'::jsonb, @SettledAt, 0, @SettledAt);
+            """,
+            new
+            {
+                AuctionId = result.AuctionId,
+                Outcome = result.Outcome.ToString(),
+                result.WinningOfferId,
+                result.WinnerId,
+                result.WinningAmountCents,
+                SettledAt = now,
+                Revision = revision
+            },
+            uow.Transaction,
+            cancellationToken: ct);
+        await uow.Connection.ExecuteAsync(command);
+    }
+
     public async Task<Auction?> GetAuctionAsync(Guid auctionId, CancellationToken ct)
     {
         var command = new CommandDefinition(
@@ -265,5 +317,71 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             """,
             new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
         return await uow.Connection.QuerySingleOrDefaultAsync<AuctionResult>(command);
+    }
+
+    public async Task<List<(Auction Auction, string SellerDisplayName)>> ListPublicAsync(
+        AuctionListQuery query, DateTimeOffset now, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT a.*,
+                c.auction_id, c.starting_price_cents, c.increment_cents, c.floor_price_cents,
+                c.decrement_cents, c.step_seconds, c.minimum_offer_cents,
+                u.display_name
+            FROM auctions a
+            JOIN users u ON u.id = a.seller_id
+            LEFT JOIN auction_price_configs c ON c.auction_id = a.id
+            WHERE (a.state <> 'DRAFT' OR @Scope::text = 'selling')
+            AND (@Scope::text IS NULL
+                OR (@Scope::text = 'selling'       AND a.seller_id = @UserId::uuid)
+                OR (@Scope::text = 'participating' AND EXISTS (SELECT 1 FROM offers o
+                                                               WHERE o.auction_id = a.id AND o.bidder_id = @UserId::uuid))
+                OR (@Scope::text = 'watching'      AND EXISTS (SELECT 1 FROM watches w
+                                                               WHERE w.auction_id = a.id AND w.user_id = @UserId::uuid)))
+            AND (@Q::text IS NULL
+                OR a.title ILIKE '%' || @Q::text || '%'
+                OR a.description ILIKE '%' || @Q::text || '%')
+            AND (@Category::text IS NULL OR a.category::text = @Category::text)
+            AND (@Type::text IS NULL OR a.type::text = @Type::text)
+            AND (CASE
+                    WHEN a.state IN ('SCHEDULED', 'ACTIVE') AND a.end_at <= @Now THEN 'FINALIZING'
+                    WHEN a.state = 'SCHEDULED' AND a.start_at <= @Now THEN 'ACTIVE'
+                    ELSE a.state::text
+                END) = ANY(@States)
+            AND (@AfterCreatedAt::timestamptz IS NULL
+                OR (a.created_at, a.id) < (@AfterCreatedAt::timestamptz, @AfterId::uuid))
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT @Take
+            """,
+            new
+            {
+                query.Q,
+                Category = query.Category?.ToString(),
+                Type = query.Type?.ToString(),
+                query.States,
+                Now = now,
+                query.AfterCreatedAt,
+                query.AfterId,
+                query.Take,
+                query.Scope,
+                query.UserId
+            },
+            uow.Transaction, cancellationToken: ct);
+
+        var rows = await uow.Connection.QueryAsync<Auction, AuctionPriceConfig, SellerRow, (Auction, string)>(
+            command,
+            (auction, config, seller) =>
+            {
+                auction.PriceConfig = config ?? new AuctionPriceConfig { AuctionId = auction.Id };
+                return (auction, seller.DisplayName);
+            },
+            splitOn: "auction_id,display_name");
+
+        return rows.ToList();
+    }
+
+    private class SellerRow
+    {
+        public string DisplayName { get; set; } = "";
     }
 }
