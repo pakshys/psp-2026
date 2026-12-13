@@ -76,7 +76,7 @@ public sealed class AuctionQueryService(IUnitOfWork uow, IAuctionRepository auct
         if (cursor is not null)
         {
             after = AuctionCursor.TryDecode(cursor);
-            if (after is null || after.Filters != filterKey) throw new InvalidCursor();
+            if (after is null || after.Filters != filterKey) throw new InvalidCursorException();
         }
 
         // 3. Query one extra row to know whether there is a next page
