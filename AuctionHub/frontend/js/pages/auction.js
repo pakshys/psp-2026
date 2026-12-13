@@ -3,6 +3,8 @@ let auction = null;
 let clockOffsetMs = 0;
 let countdownTimer = null;
 let finalizingTimer = null;
+let nextChangeTimer = null;
+let scheduledStartTimer = null;
 let galleryImages = [];
 let currentImageIndex = 0;
 let loadSeq = 0;
@@ -152,6 +154,98 @@ function renderCountdown() {
   countdownEl.textContent = '';
 }
 
+function stopScheduledStartTimer() {
+  if (scheduledStartTimer) {
+    clearTimeout(scheduledStartTimer);
+    scheduledStartTimer = null;
+  }
+}
+
+function scheduleStartRefresh() {
+  stopScheduledStartTimer();
+
+  if (!auction || auction.state !== 'SCHEDULED' || !auction.startAt) {
+    return;
+  }
+
+  const startServerMs = new Date(auction.startAt).getTime();
+  if (Number.isNaN(startServerMs)) {
+    return;
+  }
+
+  const startLocalMs = startServerMs - clockOffsetMs + 250;
+  const delayMs = Math.max(250, startLocalMs - Date.now());
+
+  scheduledStartTimer = setTimeout(async () => {
+    try {
+      await loadAuctionDetail();
+    } catch (err) {
+
+    }
+  }, delayMs);
+}
+
+function stopNextChangeTimer() {
+  if (nextChangeTimer) {
+    clearTimeout(nextChangeTimer);
+    nextChangeTimer = null;
+  }
+}
+
+function getNextDescendingChangeMs() {
+  if (auction?.nextPriceChangeAt) {
+    const parsed = new Date(auction.nextPriceChangeAt).getTime();
+    if (!Number.isNaN(parsed)) {
+      return parsed;
+    }
+  }
+
+  const stepSeconds = Number(auction?.pricing?.stepSeconds);
+  const startMs = auction?.startAt ? new Date(auction.startAt).getTime() : NaN;
+  const floorCents = auction?.pricing?.floorPriceCents;
+  const currentCents = auction?.currentPriceCents;
+
+  if (
+    Number.isFinite(stepSeconds) &&
+    stepSeconds > 0 &&
+    !Number.isNaN(startMs) &&
+    typeof currentCents === 'number' &&
+    typeof floorCents === 'number' &&
+    currentCents > floorCents
+  ) {
+    const serverNowMs = Date.now() + clockOffsetMs;
+    const elapsedSec = Math.max(0, Math.floor((serverNowMs - startMs) / 1000));
+    const nextStepIndex = Math.floor(elapsedSec / stepSeconds) + 1;
+    return startMs + nextStepIndex * stepSeconds * 1000;
+  }
+
+  return null;
+}
+
+function scheduleNextChangeRefresh() {
+  stopNextChangeTimer();
+
+  if (!auction || auction.type !== 'DESCENDING' || auction.state !== 'ACTIVE') {
+    return;
+  }
+
+  const nextServerMs = getNextDescendingChangeMs();
+  if (!nextServerMs) {
+    return;
+  }
+
+  const nextLocalMs = nextServerMs - clockOffsetMs + 200;
+  const delayMs = Math.max(250, nextLocalMs - Date.now());
+
+  nextChangeTimer = setTimeout(async () => {
+    try {
+      await loadAuctionDetail();
+    } catch (err) {
+
+    }
+  }, delayMs);
+}
+
 function startCountdownTicker() {
   if (countdownTimer) {
     clearInterval(countdownTimer);
@@ -274,6 +368,11 @@ async function loadResultAndContact() {
 
   stopFinalizingPoll();
 
+  if (auction.state === 'CANCELLED' || auction.state === 'ENDED') {
+    stopScheduledStartTimer();
+    stopNextChangeTimer();
+  }
+
   if (auction.state === 'CANCELLED') {
     resultBox.classList.remove('hidden');
     summaryEl.textContent = 'CANCELLED: ' + (auction.cancellationReason || '');
@@ -347,6 +446,8 @@ async function loadAuctionDetail() {
   renderBasicInfo();
   renderSellerAndWatchControls();
   renderPriceAndForms();
+  scheduleStartRefresh();
+  scheduleNextChangeRefresh();
 
   await Promise.allSettled([
     loadMyOffer(),
@@ -467,6 +568,16 @@ function setupPageEvents() {
   document.getElementById('sealed-btn').addEventListener('click', submitSealedOffer);
   document.getElementById('watch-btn').addEventListener('click', toggleWatch);
   document.getElementById('cancel-btn').addEventListener('click', cancelScheduledAuction);
+
+  window.addEventListener('beforeunload', () => {
+    stopScheduledStartTimer();
+    stopNextChangeTimer();
+    stopFinalizingPoll();
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+  });
 }
 
 async function startPage() {
