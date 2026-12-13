@@ -5,7 +5,7 @@ using System.Threading.Channels;
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Application.Models;
 
-namespace AuctionHub.Api.Services;
+namespace AuctionHub.Application.Services;
 
 public sealed class EventStreamService : IEventStreamService
 {
