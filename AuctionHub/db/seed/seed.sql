@@ -56,9 +56,6 @@ INSERT INTO watches
   ((SELECT id FROM users WHERE display_name = 'Bidder2'), (SELECT id FROM auctions WHERE title = 'descending active'), now()     ),
   ((SELECT id FROM users WHERE display_name = 'Watcher'), (SELECT id FROM auctions WHERE title = 'cancelled'),         now()     );
 
-INSERT INTO push_subscriptions
-  (id,                user_id,                                               endpoint, p256dh, auth, device_label,   created_at) VALUES
-  (gen_random_uuid(), (SELECT id FROM users WHERE display_name = 'Watcher'), '',       '',     '',   'Smart fridge', now()     );
 
 INSERT INTO auction_price_configs
   (auction_id, starting_price_cents, increment_cents, floor_price_cents, decrement_cents, step_seconds, minimum_offer_cents)

@@ -5,11 +5,9 @@ self.addEventListener('push', (event) => {
     try {
       payload = Object.assign(payload, event.data.json());
     } catch (err) {
-      // ignore malformed payloads, show the generic notification
     }
   }
 
-  // Only allow app-relative URLs (never open another site from a push)
   const targetUrl = typeof payload.url === 'string' && payload.url.startsWith('/') && !payload.url.startsWith('//')
     ? payload.url
     : '/pages/inbox.html';
@@ -17,7 +15,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: 'Open AuctionHub to see the details.',
-      tag: payload.notificationId,   // §8.2: same notification delivered twice → shown once
+      tag: payload.notificationId,
       data: { url: targetUrl }
     })
   );
