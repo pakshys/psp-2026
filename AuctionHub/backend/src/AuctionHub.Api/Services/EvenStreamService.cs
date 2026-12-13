@@ -17,7 +17,7 @@ public sealed class EventStreamService : IEventStreamService
 
     private readonly ConcurrentDictionary<Guid, Subscriber> subscribers = new();
 
-    public void PublishAuctionUpdated(Guid auctionId, int revision)
+    public void PublishAuctionUpdated(Guid auctionId, long revision)
     {
         var item = new SseItem<object>(
             new AuctionStreamEvent(auctionId, revision),
