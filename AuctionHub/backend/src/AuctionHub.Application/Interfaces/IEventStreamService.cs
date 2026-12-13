@@ -6,5 +6,10 @@ namespace AuctionHub.Application.Interfaces;
 public interface IEventStreamService
 {
     void PublishAuctionUpdated(Guid auctionId, int revision);
-    IAsyncEnumerable<SseItem<AuctionStreamEvent>> SubscribeAsync(CancellationToken ct);
+    void PublishInboxUpdated(Guid userId, string reason);
+
+    IAsyncEnumerable<SseItem<object>> SubscribeAsync(
+        Guid userId,
+        IReadOnlyCollection<Guid>? auctionIds,
+        CancellationToken ct);
 }
