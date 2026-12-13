@@ -1,4 +1,6 @@
+using AuctionHub.Application.Options;
 using AuctionHub.Domain.Accounts;
+using AuctionHub.Infrastructure;
 using AuctionHub.Worker.Workers;
 using Dapper;
 using Npgsql;
@@ -28,6 +30,15 @@ builder.Services.AddHostedService<Scheduler>();
 builder.Services.AddSingleton<IAuctionPolicy, AscendingPolicy>();
 builder.Services.AddSingleton<IAuctionPolicy, DescendingPolicy>();
 builder.Services.AddSingleton<IAuctionPolicy, SealedPolicy>();
+
+var pushOptions = builder.Configuration.GetSection("Push").Get<PushOptions>() ?? new PushOptions();
+if (string.IsNullOrWhiteSpace(pushOptions.VapidPublicKey) ||
+    string.IsNullOrWhiteSpace(pushOptions.VapidPrivateKey) ||
+    string.IsNullOrWhiteSpace(pushOptions.VapidSubject))
+    throw new Exception("Push:VapidPublicKey, Push:VapidPrivateKey and Push:VapidSubject must be set");
+
+builder.Services.AddSingleton(new PushAdapter(pushOptions));
+builder.Services.AddHostedService<PushDeliveryWorker>();
 
 var host = builder.Build();
 host.Run();

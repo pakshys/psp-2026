@@ -43,6 +43,10 @@ public class PushSubscriptionService(
         // Endpoint already registered
         var existing = await subscriptions.GetByEndpointForUpdateAsync(input.Endpoint, ct);
 
+        if (existing.UserId != userId)
+            throw new ForbiddenException(
+                "This browser is registered to another account. Disable push and enable it again.");
+
         await subscriptions.UpdateKeysAsync(existing.Id, input.P256dh, input.Auth, ct);
         await uow.CommitAsync(ct);
 

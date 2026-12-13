@@ -1,26 +1,21 @@
 self.addEventListener('push', (event) => {
-  let payload = {
-    title: 'AuctionHub Alert',
-    body: 'You have a new update on AuctionHub.',
-    auctionId: null
-  };
+  let payload = { title: 'AuctionHub', url: '/pages/inbox.html', notificationId: undefined };
 
   if (event.data) {
     try {
-      const parsed = event.data.json();
-      payload = Object.assign(payload, parsed);
+      payload = Object.assign(payload, event.data.json());
     } catch (err) {
-      payload.body = event.data.text() || payload.body;
     }
   }
 
-  const targetUrl = payload.auctionId
-    ? `/pages/auction.html?id=${encodeURIComponent(payload.auctionId)}`
+  const targetUrl = typeof payload.url === 'string' && payload.url.startsWith('/') && !payload.url.startsWith('//')
+    ? payload.url
     : '/pages/inbox.html';
 
   event.waitUntil(
     self.registration.showNotification(payload.title, {
-      body: payload.body,
+      body: 'Open AuctionHub to see the details.',
+      tag: payload.notificationId,
       data: { url: targetUrl }
     })
   );
