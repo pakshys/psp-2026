@@ -61,8 +61,9 @@ public class PushController (PushOptions pushOptions, PushSubscriptionService pu
     }
 
     [Authorize, HttpDelete("subscriptions/{id:guid}")]
-    public Task<IActionResult> RemoveSubscription(Guid id, CancellationToken ct)
+    public async Task<IActionResult> RemoveSubscription(Guid id, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        await pushSubscriptions.RemoveAsync(User.UserId(), id, ct);
+        return NoContent();
     }
 }

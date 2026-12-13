@@ -59,4 +59,25 @@ public class PushSubscriptionService(
         await uow.CommitAsync(ct);
         return list;
     }
+
+    public async Task RemoveAsync(Guid userId, Guid subscriptionId, CancellationToken ct)
+    {
+        await uow.BeginAsync(ct);
+
+        var existing = await subscriptions.GetByIdForUpdateAsync(subscriptionId, ct);
+
+        if (existing is null)
+        {
+            await uow.CommitAsync(ct);
+            return;
+        }
+
+        if (existing.UserId != userId)
+        {
+            throw new NotFoundException();
+        }
+
+        await subscriptions.DeleteAsync(subscriptionId, ct);
+        await uow.CommitAsync(ct);
+    }
 }

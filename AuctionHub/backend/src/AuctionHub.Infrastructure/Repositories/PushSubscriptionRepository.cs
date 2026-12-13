@@ -59,4 +59,26 @@ public class PushSubscriptionRepository(UnitOfWork uow) : IPushSubscriptionRepos
 
         return rows.ToList();
     }
+
+    public async Task<PushSubscription?> GetByIdForUpdateAsync(Guid id, CancellationToken ct)
+    {
+        return await uow.Connection.QuerySingleOrDefaultAsync<PushSubscription>(new CommandDefinition(
+            """
+            SELECT *
+            FROM push_subscriptions
+            WHERE id = @id
+            FOR UPDATE
+            """,
+            new { id }, uow.Transaction, cancellationToken: ct));
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        await uow.Connection.ExecuteAsync(new CommandDefinition(
+            """
+            DELETE FROM push_deliveries WHERE subscription_id = @id;
+            DELETE FROM push_subscriptions WHERE id = @id;
+            """,
+            new { id }, uow.Transaction, cancellationToken: ct));
+    }
 }
