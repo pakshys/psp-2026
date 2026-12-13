@@ -7,8 +7,15 @@ using AuctionHub.Domain.Accounts;
 
 namespace AuctionHub.Application.Services;
 
-public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users,
-    IAuctionTransitions transitions, IEnumerable<IAuctionPolicy> policies)
+public class AuctionService(
+    IUnitOfWork uow,
+    IAuctionRepository auctions,
+    IUserRepository users,
+    IImageRepository images,
+    IImageStorage storage,
+    IAuctionTransitions transitions,
+    IEnumerable<IAuctionPolicy> policies
+)
 {
     public async Task<Auction> CreateDraftAsync
     (
@@ -111,8 +118,13 @@ public class AuctionService(IUnitOfWork uow, IAuctionRepository auctions, IUserR
         Auction auction = await LoadOwnedForUpdateAsync(auctionId, userId, ct);
         AuctionErrors.ThrowIfError(auction.EnsureDeletable());
 
+        var keys = await images.GetKeysAsync(auction.Id, ct);
+
         await auctions.DeleteDraftAsync(auction.Id, ct);
         await uow.CommitAsync(ct);
+
+        foreach (var key in keys)
+            await storage.DeleteAsync(key, ct);
     }
 
     public async Task<Auction> CancelAsync(Guid auctionId, Guid userId, string? reason, CancellationToken ct)

@@ -44,4 +44,35 @@ public class ImageRepository(UnitOfWork uow) : IImageRepository
                 cancellationToken: ct
             )
         );
+
+    public Task<string?> DeleteAsync(Guid auctionId, Guid imageId, CancellationToken ct) =>
+        uow.Connection.QuerySingleOrDefaultAsync<string>(
+            new CommandDefinition(
+                """
+                DELETE FROM auction_images
+                WHERE id = @imageId AND
+                      auction_id = @auctionId
+                RETURNING storage_key
+                """,
+                new { auctionId, imageId },
+                uow.Transaction,
+                cancellationToken: ct
+            )
+        );
+
+    public async Task<IReadOnlyList<string>> GetKeysAsync(Guid auctionId, CancellationToken ct) =>
+        (
+            await uow.Connection.QueryAsync<string>(
+                new CommandDefinition(
+                    """
+                    SELECT storage_key
+                    FROM auction_images
+                    WHERE auction_id = @auctionId
+                    """,
+                    new { auctionId },
+                    uow.Transaction,
+                    cancellationToken: ct
+                )
+            )
+        ).ToList();
 }

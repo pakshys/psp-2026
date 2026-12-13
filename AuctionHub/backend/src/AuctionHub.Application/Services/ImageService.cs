@@ -51,7 +51,7 @@ public class ImageService(
         {
             Id = id,
             AuctionId = auctionId,
-            StorageKey = $"{id}.{processed.MediaType.ToString().ToLower()}",
+            StorageKey = $"{id}",
             Position = position,
             MediaType = processed.MediaType,
             SizeBytes = processed.Content.Length,
@@ -73,8 +73,28 @@ public class ImageService(
         return image;
     }
 
-    public async Task DeleteAsync(Guid id, Guid userId, CancellationToken ct)
+    public async Task DeleteAsync(Guid auctionId, Guid imageId, Guid userId, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        await uow.BeginAsync(ct);
+
+        if (!await users.LockForParticipationAsync(userId, ct))
+            throw new AccountBlockedException();
+
+        var auction =
+            await auctions.GetAuctionForUpdateAsync(auctionId, ct) ?? throw new NotFoundException();
+
+        if (auction.SellerId != userId && auction.State == AuctionState.DRAFT)
+            throw new NotFoundException();
+
+        if (auction.SellerId != userId)
+            throw new ForbiddenException();
+
+        if (auction.State != AuctionState.DRAFT)
+            throw new InvalidStateException();
+
+        var key = await images.DeleteAsync(auctionId, imageId, ct) ?? throw new NotFoundException();
+        await uow.CommitAsync(ct);
+
+        await storage.DeleteAsync(key, ct);
     }
 }
