@@ -275,4 +275,100 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             cancellationToken: ct);
         await uow.Connection.ExecuteAsync(command);
     }
+
+    public async Task<Auction?> GetAuctionAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            "SELECT * FROM auctions WHERE id = @AuctionId",
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+
+        var auction = await uow.Connection.QuerySingleOrDefaultAsync<Auction>(command);
+        if (auction is null) return null;
+
+        var config = await GetPriceConfigAsync(auction.Id, ct);
+        auction.PriceConfig = config ?? new AuctionPriceConfig { AuctionId = auction.Id };
+        return auction;
+    }
+
+    public async Task<long?> GetHighestOfferAmountAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            "SELECT MAX(amount_cents) FROM offers WHERE auction_id = @AuctionId",
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleAsync<long?>(command);
+    }
+
+    public async Task<bool> IsWatchingAsync(Guid userId, Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            "SELECT EXISTS (SELECT 1 FROM watches WHERE user_id = @UserId AND auction_id = @AuctionId)",
+            new { UserId = userId, AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleAsync<bool>(command);
+    }
+
+    public async Task<List<(Auction Auction, string SellerDisplayName)>> ListPublicAsync(
+        AuctionListQuery query, DateTimeOffset now, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT a.*,
+                c.auction_id, c.starting_price_cents, c.increment_cents, c.floor_price_cents,
+                c.decrement_cents, c.step_seconds, c.minimum_offer_cents,
+                u.display_name
+            FROM auctions a
+            JOIN users u ON u.id = a.seller_id
+            LEFT JOIN auction_price_configs c ON c.auction_id = a.id
+            WHERE (a.state <> 'DRAFT' OR @Scope::text = 'selling')
+            AND (@Scope::text IS NULL
+                OR (@Scope::text = 'selling'       AND a.seller_id = @UserId::uuid)
+                OR (@Scope::text = 'participating' AND EXISTS (SELECT 1 FROM offers o
+                                                               WHERE o.auction_id = a.id AND o.bidder_id = @UserId::uuid))
+                OR (@Scope::text = 'watching'      AND EXISTS (SELECT 1 FROM watches w
+                                                               WHERE w.auction_id = a.id AND w.user_id = @UserId::uuid)))
+            AND (@Q::text IS NULL
+                OR a.title ILIKE '%' || @Q::text || '%'
+                OR a.description ILIKE '%' || @Q::text || '%')
+            AND (@Category::text IS NULL OR a.category::text = @Category::text)
+            AND (@Type::text IS NULL OR a.type::text = @Type::text)
+            AND (CASE
+                    WHEN a.state IN ('SCHEDULED', 'ACTIVE') AND a.end_at <= @Now THEN 'FINALIZING'
+                    WHEN a.state = 'SCHEDULED' AND a.start_at <= @Now THEN 'ACTIVE'
+                    ELSE a.state::text
+                END) = ANY(@States)
+            AND (@AfterCreatedAt::timestamptz IS NULL
+                OR (a.created_at, a.id) < (@AfterCreatedAt::timestamptz, @AfterId::uuid))
+            ORDER BY a.created_at DESC, a.id DESC
+            LIMIT @Take
+            """,
+            new
+            {
+                query.Q,
+                Category = query.Category?.ToString(),
+                Type = query.Type?.ToString(),
+                query.States,
+                Now = now,
+                query.AfterCreatedAt,
+                query.AfterId,
+                query.Take,
+                query.Scope,
+                query.UserId
+            },
+            uow.Transaction, cancellationToken: ct);
+
+        var rows = await uow.Connection.QueryAsync<Auction, AuctionPriceConfig, SellerRow, (Auction, string)>(
+            command,
+            (auction, config, seller) =>
+            {
+                auction.PriceConfig = config ?? new AuctionPriceConfig { AuctionId = auction.Id };
+                return (auction, seller.DisplayName);
+            },
+            splitOn: "auction_id,display_name");
+
+        return rows.ToList();
+    }
+
+    private class SellerRow
+    {
+        public string DisplayName { get; set; } = "";
+    }
 }
