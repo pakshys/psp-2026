@@ -125,14 +125,6 @@ builder.Services.Configure<Microsoft.AspNetCore.Mvc.ApiBehaviorOptions>(options 
 
 var app = builder.Build();
 
-var frontendPath = Path.GetFullPath(
-    Path.Combine(builder.Environment.ContentRootPath, "..", "..", "..", "frontend")
-);
-var frontendFiles = new PhysicalFileProvider(frontendPath);
-
-app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontendFiles });
-app.UseStaticFiles(new StaticFileOptions { FileProvider = frontendFiles });
-
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
@@ -193,8 +185,15 @@ if (app.Environment.IsDevelopment())
 
 }
 
+var frontendPath = Path.GetFullPath(
+    Path.Combine(builder.Environment.ContentRootPath, "..", "..", "..", "frontend")
+);
+var frontendFiles = new PhysicalFileProvider(frontendPath);
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseHttpsRedirection();
+app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = frontendFiles });
+app.UseStaticFiles(new StaticFileOptions { FileProvider = frontendFiles });
 app.UseRouting();
 app.UseAuthentication();
 app.UseMiddleware<CsrfMiddleware>();
