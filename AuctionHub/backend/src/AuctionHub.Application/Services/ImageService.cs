@@ -58,7 +58,7 @@ public class ImageService(
             CreatedAt = now,
         };
 
-        await storage.UploadAsync(image.StorageKey, new MemoryStream(data), ct);
+        await storage.UploadAsync(image.StorageKey, new MemoryStream(processed.Content), ct);
         try
         {
             await images.UploadAsync(image, ct);
