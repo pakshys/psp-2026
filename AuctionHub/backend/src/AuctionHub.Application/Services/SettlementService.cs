@@ -142,7 +142,7 @@ public sealed class SettlementService(
         }
     }
 
-    public async Task<AuctionResultView> GetResultAsync(Guid auctionId, CancellationToken ct = default)
+    public async Task<AuctionResultView> GetSettlementResultAsync(Guid auctionId, CancellationToken ct = default)
     {
         await uow.BeginAsync(ct);
         var auction = await auctions.GetForUpdateAsync(auctionId, ct);
@@ -155,7 +155,7 @@ public sealed class SettlementService(
 
         var now = await uow.GetDbTimeAsync(ct);
         auction = await transitions.ApplyDueAsync(auction, now, ct);
-        var result = await auctions.GetResultAsync(auctionId, ct);
+        var result = await auctions.GetSettlementResultAsync(auctionId, ct);
         await uow.CommitAsync(ct);
         return new AuctionResultView(true, result, now);
     }
@@ -169,7 +169,7 @@ public sealed class SettlementService(
             return new CounterpartView(false, false, null, now);
 
         auction = await transitions.ApplyDueAsync(auction, now, ct);
-        var result = await auctions.GetResultAsync(auctionId, ct);
+        var result = await auctions.GetSettlementResultAsync(auctionId, ct);
         if (result?.Outcome != AuctionOutcome.SOLD || result.WinnerId is null)
             return new CounterpartView(false, false, null, now) { Status = CounterpartStatus.NotSettled };
 

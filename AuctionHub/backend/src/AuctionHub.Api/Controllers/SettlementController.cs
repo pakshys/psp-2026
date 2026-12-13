@@ -53,7 +53,7 @@ public class SettlementController(IIdentityService identity, SettlementService s
     [HttpGet("result")]
     public async Task<ActionResult<ResultResponse>> GetAuctionResult(Guid id, CancellationToken ct)
     {
-        var view = await settlement.GetResultAsync(id, ct);
+        var view = await settlement.GetSettlementResultAsync(id, ct);
         if (!view.Found)
         {
             return StatusCode(StatusCodes.Status404NotFound,

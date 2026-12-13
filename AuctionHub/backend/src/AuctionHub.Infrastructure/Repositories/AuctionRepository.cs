@@ -224,7 +224,7 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             uow.Transaction, cancellationToken: ct));
     }
 
-    public async Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct)
+    public async Task<AuctionResult?> GetSettlementResultAsync(Guid auctionId, CancellationToken ct)
     {
         var command = new CommandDefinition(
             """
@@ -304,6 +304,19 @@ public sealed class AuctionRepository(UnitOfWork uow) : IAuctionRepository
             "SELECT EXISTS (SELECT 1 FROM watches WHERE user_id = @UserId AND auction_id = @AuctionId)",
             new { UserId = userId, AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
         return await uow.Connection.QuerySingleAsync<bool>(command);
+    }
+
+    public async Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct)
+    {
+        var command = new CommandDefinition(
+            """
+            SELECT auction_id, outcome::text AS outcome, winning_offer_id, winner_id,
+                winning_amount_cents, settled_at
+            FROM auction_results
+            WHERE auction_id = @AuctionId
+            """,
+            new { AuctionId = auctionId }, uow.Transaction, cancellationToken: ct);
+        return await uow.Connection.QuerySingleOrDefaultAsync<AuctionResult>(command);
     }
 
     public async Task<List<(Auction Auction, string SellerDisplayName)>> ListPublicAsync(
