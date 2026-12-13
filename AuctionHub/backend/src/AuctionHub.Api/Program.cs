@@ -17,6 +17,7 @@ using System.Text.Json.Serialization;
 using AuctionHub.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
+using AuctionHub.Infrastructure.Storage;
 using AuctionHub.Domain.Moderation;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -40,16 +41,30 @@ dataSourceBuilder.MapEnum<AuditActionType>("audit_action", new IdentityNameTrans
 var dataSource = dataSourceBuilder.Build();
 builder.Services.AddSingleton(dataSource);
 
+var imagePath = Path.GetFullPath(
+    Path.Combine(
+        builder.Environment.ContentRootPath,
+        "..",
+        "..",
+        "..",
+        builder.Configuration["Storage:ImagePath"] ?? throw new Exception("ImagePath is not set")
+    )
+);
+builder.Services.AddSingleton<IImageStorage>(new LocalImageStorage(imagePath));
+
 // Add services to the container.
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISessionRepository, SessionRepository>();
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 builder.Services.AddScoped<IAuctionRepository, AuctionRepository>();
+builder.Services.AddScoped<IImageRepository, ImageRepository>();
 builder.Services.AddScoped<IAuctionTransitions, AuctionTransitions>();
 builder.Services.AddScoped<IOfferRepository, OfferRepository>();
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 builder.Services.AddSingleton<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<ImageService>();
+builder.Services.AddSingleton<IImageProcessor, ImageProcessor>();
 builder.Services.AddScoped<IAuditRepository, AuditRepository>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
