@@ -40,14 +40,14 @@ public class ModerationService(
         await users.BlockAsync(targetId, now, ct);
         await sessions.RevokeAllAsync(targetId, now, ct);
         // TODO: DISABLE ALL PUSH NOTIFS WHEN EXISTS
-        await audits.InsertAsync(new AuditAction(
-            Id: Guid.NewGuid(),
-            ActorId: adminId,
-            AuctionId: null,
-            TargetUserId: targetId,
-            Action: AuditActionType.USER_BLOCKED,
-            Reason: cleanReason,
-            CreatedAt: now), ct);
+        await audits.InsertAsync(new AuditAction{
+            Id = Guid.NewGuid(),
+            ActorId = adminId,
+            AuctionId = null,
+            TargetUserId = targetId,
+            Action = AuditActionType.USER_BLOCKED,
+            Reason = cleanReason,
+            CreatedAt = now}, ct);
 
         await uow.CommitAsync(ct);
         return ToSummary(target, now);
@@ -66,14 +66,14 @@ public class ModerationService(
             return ToSummary(target, null);
 
         await users.UnblockAsync(targetId, ct);
-        await audits.InsertAsync(new AuditAction(
-            Id: Guid.NewGuid(),
-            ActorId: adminId,
-            AuctionId: null,
-            TargetUserId: targetId,
-            Action: AuditActionType.USER_UNBLOCKED,
-            Reason: null,
-            CreatedAt: now), ct);
+        await audits.InsertAsync(new AuditAction{
+            Id = Guid.NewGuid(),
+            ActorId = adminId,
+            AuctionId = null,
+            TargetUserId = targetId,
+            Action = AuditActionType.USER_UNBLOCKED,
+            Reason = null,
+            CreatedAt = now}, ct);
 
         await uow.CommitAsync(ct);
 
@@ -104,6 +104,30 @@ public class ModerationService(
         return (page, next);
     }
 
+    public async Task<(List<UserSummary> Items, string? NextCursor)> ListUsersAsync(
+        string? q, bool? blocked, int? limit, string? cursor)
+    {
+        var take = Math.Clamp(limit ?? DefaultPageSize, 1, MaxPageSize);
+        var filters = $"users|{q}|{blocked}";
+
+        DateTimeOffset? cursorAt = null;
+        Guid? cursorId = null;
+        if (cursor is not null)
+        {
+            var c = Cursor.Decode(cursor, filters);
+            cursorAt = c.CreatedAt;
+            cursorId = c.Id;
+        }
+
+        var rows = await users.ListAsync(q, blocked, cursorAt, cursorId, take + 1);
+        var page = rows.Take(take).ToList();
+        var next = rows.Count > take
+            ? Cursor.Encode(page[^1].CreatedAt, page[^1].Id, filters)
+            : null;
+
+        return (page, next);
+    }
+
     private static string ValidateReason(string? reason)
     {
         var trimmed = (reason ?? "").Trim();
@@ -117,6 +141,14 @@ public class ModerationService(
 
     private static UserSummary ToSummary(User user, DateTimeOffset? blockedAt)
     {
-        return new UserSummary(user.Id, user.Email, user.DisplayName, user.Role, blockedAt, user.CreatedAt);
+        return new UserSummary
+        {
+            Id = user.Id, 
+            Email = user.Email,
+            DisplayName = user.DisplayName,
+            Role = user.Role,
+            BlockedAt = blockedAt,
+            CreatedAt = user.CreatedAt
+        };
     }
 }
