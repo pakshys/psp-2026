@@ -41,8 +41,9 @@ public class ImagesController(ImageService imageService) : ControllerBase
     }
 
     [Authorize, HttpDelete("{id:guid}/images/{imageId:guid}")]
-    public Task<IActionResult> DeleteDraftImages(Guid id, Guid imageId, CancellationToken ct)
+    public async Task<IActionResult> DeleteDraftImages(Guid id, Guid imageId, CancellationToken ct)
     {
-        throw new NotImplementedException();
+        await imageService.DeleteAsync(id, imageId, User.UserId(), ct);
+        return StatusCode(204);
     }
 }
