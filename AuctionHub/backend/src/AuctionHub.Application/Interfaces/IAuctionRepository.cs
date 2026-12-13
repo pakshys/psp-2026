@@ -18,4 +18,6 @@ public interface IAuctionRepository
     Task<bool> IsWatchingAsync(Guid userId, Guid auctionId, CancellationToken ct);
     Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct);
     Task<List<(Auction Auction, string SellerDisplayName)>> ListPublicAsync(AuctionListQuery query, DateTimeOffset now, CancellationToken ct);
+    Task<AuctionResult?> GetSettlementResultAsync(Guid auctionId, CancellationToken ct);
+    Task SettlePurchaseAsync(AuctionResult result, long revision, DateTimeOffset now, CancellationToken ct);
 }

@@ -83,6 +83,7 @@ builder.Services.AddHealthChecks().AddCheck<HealthCheck>("database");
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddScoped<OfferService>();
+builder.Services.AddScoped<SettlementService>();
 builder.Services.AddScoped<IAuctionPolicy, AscendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, DescendingPolicy>();
 builder.Services.AddScoped<IAuctionPolicy, SealedPolicy>();
