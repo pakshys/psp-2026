@@ -1,3 +1,4 @@
+using AuctionHub.Application.Options;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -5,12 +6,16 @@ namespace AuctionHub.Api.Controllers;
 
 [ApiController]
 [Route("push")]
-public class PushController (IIdentityService identity) : ControllerBase
+public class PushController (PushOptions pushOptions) : ControllerBase
 {
     [Authorize, HttpGet("public-key")]
-    public Task<ActionResult<PushPublicKeyResponse>> GetPublicKey(CancellationToken ct)
+    public ActionResult<PushPublicKeyResponse> GetPublicKey()
     {
-        throw new NotImplementedException();
+        return Ok(new PushPublicKeyResponse
+        {
+            PublicKey = pushOptions.VapidPublicKey,
+            ServerTime = DateTimeOffset.UtcNow
+        });
     }
 
     [Authorize, HttpGet("subscriptions")]

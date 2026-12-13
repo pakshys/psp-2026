@@ -17,12 +17,17 @@ using System.Text.Json.Serialization;
 using AuctionHub.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
+using AuctionHub.Application.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString =
     builder.Configuration["DATABASE_URL"] ?? throw new Exception("DATABASE_URL is not set");
 
+var pushOptions = builder.Configuration.GetSection("Push").Get<PushOptions>() ?? new PushOptions();
+if (string.IsNullOrWhiteSpace(pushOptions.VapidPublicKey))
+    throw new Exception("Push:VapidPublicKey is not set");
+builder.Services.AddSingleton(pushOptions);
 DbSetup.Migrate(connectionString);
 DefaultTypeMap.MatchNamesWithUnderscores = true;
 
