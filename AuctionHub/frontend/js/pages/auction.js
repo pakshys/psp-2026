@@ -1,10 +1,22 @@
+import { apiRequest } from '../core/api.js';
+import { bootPage } from '../core/page.js';
+import { connectRealtime } from '../core/sse.js';
+import { getCurrentUser } from '../core/session.js';
+import { formatEur } from '../lib/money.js';
+import {
+  scheduleNextChangeRefresh,
+  scheduleStartRefresh,
+  startCountdownTicker,
+  startFinalizingPoll,
+  stopAllAuctionTimers,
+  stopFinalizingPoll,
+  stopNextChangeTimer,
+  stopScheduledStartTimer,
+  syncClockOffset
+} from './auction/timers.js';
+
 const auctionId = new URLSearchParams(window.location.search).get('id');
 let auction = null;
-let clockOffsetMs = 0;
-let countdownTimer = null;
-let finalizingTimer = null;
-let nextChangeTimer = null;
-let scheduledStartTimer = null;
 let galleryImages = [];
 let currentImageIndex = 0;
 let loadSeq = 0;
@@ -154,13 +166,6 @@ function renderCountdown() {
   countdownEl.textContent = '';
 }
 
-function stopScheduledStartTimer() {
-  if (scheduledStartTimer) {
-    clearTimeout(scheduledStartTimer);
-    scheduledStartTimer = null;
-  }
-}
-
 function scheduleStartRefresh() {
   stopScheduledStartTimer();
 
@@ -183,13 +188,6 @@ function scheduleStartRefresh() {
 
     }
   }, delayMs);
-}
-
-function stopNextChangeTimer() {
-  if (nextChangeTimer) {
-    clearTimeout(nextChangeTimer);
-    nextChangeTimer = null;
-  }
 }
 
 function getNextDescendingChangeMs() {
@@ -220,37 +218,6 @@ function getNextDescendingChangeMs() {
   }
 
   return null;
-}
-
-function scheduleNextChangeRefresh() {
-  stopNextChangeTimer();
-
-  if (!auction || auction.type !== 'DESCENDING' || auction.state !== 'ACTIVE') {
-    return;
-  }
-
-  const nextServerMs = getNextDescendingChangeMs();
-  if (!nextServerMs) {
-    return;
-  }
-
-  const nextLocalMs = nextServerMs - clockOffsetMs + 200;
-  const delayMs = Math.max(250, nextLocalMs - Date.now());
-
-  nextChangeTimer = setTimeout(async () => {
-    try {
-      await loadAuctionDetail();
-    } catch (err) {
-
-    }
-  }, delayMs);
-}
-
-function startCountdownTicker() {
-  if (countdownTimer) {
-    clearInterval(countdownTimer);
-  }
-  countdownTimer = setInterval(renderCountdown, 1000);
 }
 
 function renderBasicInfo() {
@@ -335,24 +302,6 @@ async function loadBidHistory() {
   document.getElementById('history-body').innerHTML = (historyData.items || [])
     .map((offer) => `<tr><td>#${escapeHtml(offer.sequence)}</td><td>${escapeHtml(formatEur(offer.amountCents))}</td><td>${escapeHtml(formatTime(offer.acceptedAt))}</td></tr>`)
     .join('');
-}
-
-function stopFinalizingPoll() {
-  if (finalizingTimer) {
-    clearTimeout(finalizingTimer);
-    finalizingTimer = null;
-  }
-}
-
-function startFinalizingPoll() {
-  stopFinalizingPoll();
-  finalizingTimer = setTimeout(async () => {
-    try {
-      await loadAuctionDetail();
-    } catch (err) {
-      // Next poll will retry if still pending
-    }
-  }, 3000);
 }
 
 async function loadResultAndContact() {
