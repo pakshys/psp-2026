@@ -65,7 +65,7 @@ public class UserRepository(NpgsqlDataSource db, UnitOfWork uow) : IUserReposito
     {
         return await uow.Connection.QuerySingleOrDefaultAsync<User>(new CommandDefinition(
             """
-            SELECT id, email, display_name, password_hash, role, blocket_at, created_at
+            SELECT id, email, display_name, password_hash, role, blocked_at, created_at
             FROM users
             WHERE id= @Id
             FOR UPDATE
