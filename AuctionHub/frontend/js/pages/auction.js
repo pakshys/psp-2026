@@ -4,6 +4,7 @@ import { connectRealtime } from '../core/sse.js';
 import { getCurrentUser } from '../core/session.js';
 import { formatEur } from '../lib/money.js';
 import { auctionState } from './auction/state.js';
+import { canCancel, canParticipate, canWatch, isSeller } from './auction/permissions.js';
 import { showNextImage, showPreviousImage } from './auction/gallery.js';
 import {
   scheduleNextChangeRefresh,
@@ -17,246 +18,67 @@ import {
   syncClockOffset
 } from './auction/timers.js';
 import {
+  renderActionControls,
+  renderAuctionCountdown,
+  renderBasicInfo,
+  renderBidHistory,
+  renderCounterpartyContact,
+  renderLastRefresh,
+  renderMyOffer,
+  renderPendingResultBanner,
+  renderPriceAndForms,
+  renderResultSummary,
+  showAuctionBanner
+} from './auction/render.js';
+import {
   cancelAuctionAction,
   submitDescendingPurchaseAction,
   submitOfferAction,
   toggleWatchAction
 } from './auction/actions.js';
 
-let auction = null;
-let loadSeq = 0;
-let pendingKey = null;
-
-function showBanner(message, isError = false) {
-  showNotice('status-banner', message, isError);
+function auctionPath(suffix = '') {
+  return `/auctions/${encodeURIComponent(auctionState.id)}${suffix}`;
 }
 
-function setActionButtonsDisabled(disabled) {
-  for (const id of ['place-bid-btn', 'buy-now-btn', 'sealed-btn', 'watch-btn', 'cancel-btn']) {
-    const btn = document.getElementById(id);
-    if (btn) {
-      btn.disabled = disabled;
-    }
-  }
-}
-
-async function runAction(fn) {
-  setActionButtonsDisabled(true);
-  try {
-    await fn();
-  } catch (err) {
-    showBanner(err?.message || 'Something went wrong.', true);
-  } finally {
-    setActionButtonsDisabled(false);
-  }
-}
-
-function isCurrentUserSeller() {
-  if (!currentUser || !auction) {
-    return false;
-  }
-  return currentUser.id === auction.seller.id;
-}
-
-function isCurrentUserAdmin() {
-  return String(currentUser?.role || '').toUpperCase() === 'ADMIN' || Boolean(currentUser?.isAdmin);
-}
-
-function canCancelAuction() {
-  if (!currentUser || !auction) {
-    return false;
-  }
-
-  const isSeller = isCurrentUserSeller();
-  const isAdmin = isCurrentUserAdmin();
-
-  if (isSeller) {
-    return auction.state === 'SCHEDULED';
-  }
-
-  if (isAdmin) {
-    return auction.state === 'SCHEDULED' || auction.state === 'ACTIVE';
-  }
-
-  return false;
-}
-
-
-function renderAuctionImages() {
-  galleryImages = getImageItems(auction?.images);
-  if (currentImageIndex >= galleryImages.length) {
-    currentImageIndex = 0;
-  }
-  updateGalleryDisplay();
-}
-
-function renderCountdown() {
-  const countdownEl = document.getElementById('auc-countdown');
-  if (!countdownEl || !auction) {
-    return;
-  }
-
-  const nowAdjusted = Date.now() + clockOffsetMs;
-
-  if (auction.state === 'SCHEDULED') {
-    countdownEl.textContent = 'Starts in: ' + formatCountdown(auction.startAt, nowAdjusted);
-    return;
-  }
-
-  if (auction.state === 'ACTIVE') {
-    countdownEl.textContent = 'Ends in: ' + formatCountdown(auction.endAt, nowAdjusted);
-    return;
-  }
-
-  countdownEl.textContent = '';
-}
-
-function scheduleStartRefresh() {
-  stopScheduledStartTimer();
-
-  if (!auction || auction.state !== 'SCHEDULED' || !auction.startAt) {
-    return;
-  }
-
-  const startServerMs = new Date(auction.startAt).getTime();
-  if (Number.isNaN(startServerMs)) {
-    return;
-  }
-
-  const startLocalMs = startServerMs - clockOffsetMs + 250;
-  const delayMs = Math.max(250, startLocalMs - Date.now());
-
-  scheduledStartTimer = setTimeout(async () => {
-    try {
-      await loadAuctionDetail();
-    } catch (err) {
-
-    }
-  }, delayMs);
-}
-
-function getNextDescendingChangeMs() {
-  if (auction?.nextPriceChangeAt) {
-    const parsed = new Date(auction.nextPriceChangeAt).getTime();
-    if (!Number.isNaN(parsed)) {
-      return parsed;
-    }
-  }
-
-  const stepSeconds = Number(auction?.pricing?.stepSeconds);
-  const startMs = auction?.startAt ? new Date(auction.startAt).getTime() : NaN;
-  const floorCents = auction?.pricing?.floorPriceCents;
-  const currentCents = auction?.currentPriceCents;
-
-  if (
-    Number.isFinite(stepSeconds) &&
-    stepSeconds > 0 &&
-    !Number.isNaN(startMs) &&
-    typeof currentCents === 'number' &&
-    typeof floorCents === 'number' &&
-    currentCents > floorCents
-  ) {
-    const serverNowMs = Date.now() + clockOffsetMs;
-    const elapsedSec = Math.max(0, Math.floor((serverNowMs - startMs) / 1000));
-    const nextStepIndex = Math.floor(elapsedSec / stepSeconds) + 1;
-    return startMs + nextStepIndex * stepSeconds * 1000;
-  }
-
-  return null;
-}
-
-function renderBasicInfo() {
-  document.getElementById('auc-type').textContent = auction.type;
-  const stateEl = document.getElementById('auc-state');
-  stateEl.textContent = auction.state;
-  stateEl.className = 'tag tag-' + String(auction.state || '').toLowerCase();
-  document.getElementById('auc-title').textContent = auction.title;
-  document.getElementById('auc-seller').textContent = auction.seller?.displayName || '';
-  document.getElementById('auc-category').textContent = auction.category;
-  document.getElementById('auc-description').textContent = auction.description;
-  document.getElementById('auc-start').textContent = formatTime(auction.startAt);
-  document.getElementById('auc-end').textContent = formatTime(auction.endAt);
-  renderAuctionImages();
-  renderCountdown();
-}
-
-function renderSellerAndWatchControls() {
-  const isSeller = isCurrentUserSeller();
-  const watchBtn = document.getElementById('watch-btn');
-  const cancelBtn = document.getElementById('cancel-btn');
-
-  const canWatch = currentUser && !isSeller && (auction.state === 'SCHEDULED' || auction.state === 'ACTIVE');
-  if (canWatch) {
-    watchBtn.classList.remove('hidden');
-    watchBtn.textContent = auction.isWatching ? 'Unwatch' : 'Watch Auction';
-  } else {
-    watchBtn.classList.add('hidden');
-  }
-
-  cancelBtn.classList.toggle('hidden', !canCancelAuction());
-}
-
-function renderPriceAndForms() {
-  const priceEl = document.getElementById('price-info');
-
-  if (auction.type === 'ASCENDING') {
-    priceEl.textContent = `Current: ${formatEur(auction.currentPriceCents)} (Min next bid: ${formatEur(auction.minimumBidCents)})`;
-  } else if (auction.type === 'DESCENDING') {
-    if (auction.state === 'ACTIVE') {
-      priceEl.textContent = `Current Price: ${formatEur(auction.currentPriceCents)}`;
-    } else {
-      priceEl.textContent = `Start: ${formatEur(auction.pricing?.startingPriceCents)} | Floor: ${formatEur(auction.pricing?.floorPriceCents)}`;
-    }
-  } else {
-    priceEl.textContent = `Minimum Sealed Offer: ${formatEur(auction.pricing?.minimumOfferCents)}`;
-  }
-
-  const canParticipate = currentUser && !isCurrentUserSeller() && auction.state === 'ACTIVE';
-  document.getElementById('ascending-box').classList.toggle('hidden', !(canParticipate && auction.type === 'ASCENDING'));
-  document.getElementById('descending-box').classList.toggle('hidden', !(canParticipate && auction.type === 'DESCENDING'));
-  document.getElementById('sealed-box').classList.toggle('hidden', !(canParticipate && auction.type === 'SEALED'));
-}
-
-async function loadMyOffer() {
-  if (!currentUser || isCurrentUserSeller()) {
+async function loadMyOfferSection() {
+  const { auction } = auctionState;
+  if (!getCurrentUser() || isSeller(getCurrentUser(), auction)) {
     return;
   }
   if (auction.type !== 'ASCENDING' && auction.type !== 'SEALED') {
     return;
   }
-
-  const myOffer = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/my-offer`);
-  const infoEl = document.getElementById('my-offer-info');
-
-  if (myOffer?.offer) {
-    infoEl.textContent = 'Your submitted offer: ' + formatEur(myOffer.offer.amountCents);
-  } else if (auction.type === 'SEALED') {
-    infoEl.textContent = 'No offer submitted';
-  } else {
-    infoEl.textContent = 'You have not submitted an offer.';
-  }
+  const myOffer = await apiRequest(auctionPath('/my-offer'));
+  renderMyOffer(auction, myOffer);
 }
 
-async function loadBidHistory() {
-  if (auction.type !== 'ASCENDING') {
+async function loadBidHistorySection() {
+  if (auctionState.auction.type !== 'ASCENDING') {
     return;
   }
-  document.getElementById('history-box').classList.remove('hidden');
-  const historyData = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/offers`);
-
-  document.getElementById('history-body').innerHTML = (historyData.items || [])
-    .map((offer) => `<tr><td>#${escapeHtml(offer.sequence)}</td><td>${escapeHtml(formatEur(offer.amountCents))}</td><td>${escapeHtml(formatTime(offer.acceptedAt))}</td></tr>`)
-    .join('');
+  const historyData = await apiRequest(auctionPath('/offers'));
+  renderBidHistory(historyData);
 }
 
-async function loadResultAndContact() {
-  const resultBox = document.getElementById('result-box');
-  const summaryEl = document.getElementById('result-summary');
+async function loadCounterpartyContactSection() {
+  if (!getCurrentUser()) {
+    return;
+  }
+  try {
+    const contact = await apiRequest(auctionPath('/contact'));
+    renderCounterpartyContact(contact);
+  } catch (err) {
+    // Only visible to seller or winner after SOLD
+  }
+}
+
+async function loadResultSection() {
+  const { auction } = auctionState;
 
   if (auction.state === 'FINALIZING') {
-    startFinalizingPoll();
-    resultBox.classList.remove('hidden');
-    summaryEl.textContent = 'Result pending';
+    startFinalizingPoll(loadAuctionDetail);
+    renderPendingResultBanner();
     return;
   }
 
@@ -268,8 +90,7 @@ async function loadResultAndContact() {
   }
 
   if (auction.state === 'CANCELLED') {
-    resultBox.classList.remove('hidden');
-    summaryEl.textContent = 'CANCELLED: ' + (auction.cancellationReason || '');
+    renderResultSummary(auction, null);
     return;
   }
 
@@ -277,131 +98,97 @@ async function loadResultAndContact() {
     return;
   }
 
-  let resultData = auction.result;
+  let resultData = auction.result || null;
   if (!resultData) {
     try {
-      const res = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/result`);
+      const res = await apiRequest(auctionPath('/result'));
       resultData = res?.result || null;
     } catch (err) {
       resultData = null;
     }
   }
 
-  if (!resultData) {
-    resultBox.classList.remove('hidden');
-    summaryEl.textContent = 'Result pending';
-    return;
-  }
-
-  resultBox.classList.remove('hidden');
-  if (resultData.outcome === 'SOLD') {
-    summaryEl.textContent = `SOLD for ${formatEur(resultData.winningAmountCents)} at ${formatTime(resultData.settledAt)}`;
-    await loadCounterpartyContact();
-  } else {
-    summaryEl.textContent = `UNSOLD (Settled at ${formatTime(resultData.settledAt)})`;
-  }
-}
-
-async function loadCounterpartyContact() {
-  if (!currentUser) {
-    return;
-  }
-  try {
-    const contact = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/contact`);
-    document.getElementById('contact-box').classList.remove('hidden');
-    document.getElementById('contact-details').textContent = `${contact.displayName} (${contact.email})`;
-  } catch (err) {
-    // Only visible to seller or winner after SOLD
-  }
-}
-
-function updateLastRefresh() {
-  const el = document.getElementById('last-refresh');
-  if (el) {
-    el.textContent = 'Last refreshed: ' + formatTime(new Date().toISOString());
+  renderResultSummary(auction, resultData);
+  if (resultData?.outcome === 'SOLD') {
+    await loadCounterpartyContactSection();
   }
 }
 
 async function loadAuctionDetail() {
-  const seq = ++loadSeq;
-  const latest = await apiRequest(`/auctions/${encodeURIComponent(auctionId)}`);
-  if (seq !== loadSeq) {
+  const seq = ++auctionState.loadSeq;
+  const latest = await apiRequest(auctionPath());
+  if (seq !== auctionState.loadSeq) {
     return;
   }
 
-  auction = latest;
-  if (auction.serverTime) {
-    const serverMs = new Date(auction.serverTime).getTime();
-    if (!Number.isNaN(serverMs)) {
-      clockOffsetMs = serverMs - Date.now();
-    }
-  }
+  auctionState.auction = latest;
+  const user = getCurrentUser();
+  syncClockOffset(latest.serverTime);
 
-  renderBasicInfo();
-  renderSellerAndWatchControls();
-  renderPriceAndForms();
-  scheduleStartRefresh();
-  scheduleNextChangeRefresh();
+  renderBasicInfo(latest);
+  renderActionControls(latest, canWatch(user, latest), canCancel(user, latest));
+  renderPriceAndForms(latest, canParticipate(user, latest));
+  scheduleStartRefresh(latest, loadAuctionDetail);
+  scheduleNextChangeRefresh(latest, loadAuctionDetail);
 
   await Promise.allSettled([
-    loadMyOffer(),
-    loadBidHistory(),
-    loadResultAndContact()
+    loadMyOfferSection(),
+    loadBidHistorySection(),
+    loadResultSection()
   ]);
 
-  if (seq === loadSeq) {
-    updateLastRefresh();
+  if (seq === auctionState.loadSeq) {
+    renderLastRefresh();
   }
-}
-
-function submitAscendingBid() {
-  return submitOffer('bid-amount', 'Bid accepted!', null);
-}
-
-function submitSealedOffer() {
-  return submitOffer(
-    'sealed-amount',
-    'Sealed offer recorded!',
-    (cents) => `Submit final sealed offer of ${formatEur(cents)}? This cannot be changed.`
-  );
 }
 
 function setupPageEvents() {
-  document.getElementById('prev-img-btn').addEventListener('click', showPreviousImage);
-  document.getElementById('next-img-btn').addEventListener('click', showNextImage);
-  document.getElementById('place-bid-btn').addEventListener('click', submitAscendingBid);
-  document.getElementById('buy-now-btn').addEventListener('click', submitDescendingPurchase);
-  document.getElementById('sealed-btn').addEventListener('click', submitSealedOffer);
-  document.getElementById('watch-btn').addEventListener('click', toggleWatch);
-  document.getElementById('cancel-btn').addEventListener('click', cancelScheduledAuction);
+  const currentTitle = () => auctionState.auction?.title || '';
 
-  window.addEventListener('beforeunload', () => {
-    stopScheduledStartTimer();
-    stopNextChangeTimer();
-    stopFinalizingPoll();
-    if (countdownTimer) {
-      clearInterval(countdownTimer);
-      countdownTimer = null;
-    }
+  document.getElementById('prev-img-btn').addEventListener('click', () => showPreviousImage(currentTitle()));
+  document.getElementById('next-img-btn').addEventListener('click', () => showNextImage(currentTitle()));
+
+  document.getElementById('place-bid-btn').addEventListener('click', () => {
+    submitOfferAction('bid-amount', 'Bid accepted!', null, loadAuctionDetail);
   });
+
+  document.getElementById('buy-now-btn').addEventListener('click', () => {
+    submitDescendingPurchaseAction(loadAuctionDetail);
+  });
+
+  document.getElementById('sealed-btn').addEventListener('click', () => {
+    submitOfferAction(
+      'sealed-amount',
+      'Sealed offer recorded!',
+      (cents) => `Submit final sealed offer of ${formatEur(cents)}? This cannot be changed.`,
+      loadAuctionDetail
+    );
+  });
+
+  document.getElementById('watch-btn').addEventListener('click', () => {
+    toggleWatchAction(loadAuctionDetail);
+  });
+
+  document.getElementById('cancel-btn').addEventListener('click', () => {
+    cancelAuctionAction(loadAuctionDetail);
+  });
+
+  window.addEventListener('beforeunload', stopAllAuctionTimers);
 }
 
-async function startPage() {
-  setupPageEvents();
-  await initNavigation('');
-
-  if (!auctionId) {
-    showBanner('Missing auction ID in URL.', true);
+async function initPage() {
+  if (!auctionState.id) {
+    showAuctionBanner('Missing auction ID in URL.', true);
     return;
   }
 
   try {
     await loadAuctionDetail();
-    startCountdownTicker();
-    connectRealtime([auctionId], loadAuctionDetail);
+    startCountdownTicker(() => renderAuctionCountdown(auctionState.auction));
+    connectRealtime([auctionState.id], loadAuctionDetail);
   } catch (err) {
-    showBanner(err?.message || 'Could not load auction details.', true);
+    showAuctionBanner(err?.message || 'Could not load auction details.', true);
   }
 }
 
-startPage();
+bootPage({ nav: '', setup: setupPageEvents, init: initPage });
