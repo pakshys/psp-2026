@@ -9,6 +9,7 @@ public class UnitOfWork(NpgsqlDataSource db) : IUnitOfWork, IAsyncDisposable
     private NpgsqlConnection? connection;
     private NpgsqlTransaction? transaction;
     private bool committed;
+    private bool disposed;
     public async Task BeginAsync(CancellationToken ct = default)
     {
         if (transaction is not null)
@@ -31,6 +32,9 @@ public class UnitOfWork(NpgsqlDataSource db) : IUnitOfWork, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (disposed) return;
+        disposed = true;
+
         if (transaction is not null)
         {
             if (!committed)
