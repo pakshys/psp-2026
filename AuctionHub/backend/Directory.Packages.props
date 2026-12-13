@@ -16,5 +16,6 @@
     <PackageVersion Include="Dapper" Version="2.1.100" />
     <PackageVersion Include="dbup-postgresql" Version="7.0.1" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
+    <PackageVersion Include="WebPush" Version="1.0.13" />
   </ItemGroup>
 </Project>

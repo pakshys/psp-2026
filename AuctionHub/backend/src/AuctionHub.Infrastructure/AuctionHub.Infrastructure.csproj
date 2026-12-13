@@ -12,6 +12,7 @@
     <PackageReference Include="Magick.NET-Q8-AnyCPU" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="WebPush" />
   </ItemGroup>
 
   <ItemGroup>

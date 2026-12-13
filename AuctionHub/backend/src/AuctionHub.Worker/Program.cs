@@ -1,4 +1,6 @@
+using AuctionHub.Application.Options;
 using AuctionHub.Domain.Accounts;
+using AuctionHub.Infrastructure;
 using AuctionHub.Worker.Workers;
 using Dapper;
 using Npgsql;
@@ -28,6 +30,22 @@ builder.Services.AddHostedService<Scheduler>();
 builder.Services.AddSingleton<IAuctionPolicy, AscendingPolicy>();
 builder.Services.AddSingleton<IAuctionPolicy, DescendingPolicy>();
 builder.Services.AddSingleton<IAuctionPolicy, SealedPolicy>();
+
+
+var pushOptions = builder.Configuration.GetSection("Push").Get<PushOptions>() ?? new PushOptions();
+if (string.IsNullOrWhiteSpace(pushOptions.VapidPublicKey) ||
+    string.IsNullOrWhiteSpace(pushOptions.VapidPrivateKey) ||
+    string.IsNullOrWhiteSpace(pushOptions.VapidSubject))
+    throw new Exception("Push:VapidPublicKey, Push:VapidPrivateKey and Push:VapidSubject must be set");
+builder.Services.AddSingleton(pushOptions);
+
+// §19.2: never follow redirects to other hosts
+var pushHttp = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+{
+    Timeout = TimeSpan.FromSeconds(10)
+};
+builder.Services.AddSingleton(sp => new PushAdapter(pushHttp, pushOptions));
+builder.Services.AddHostedService<PushDeliveryWorker>();
 
 var host = builder.Build();
 host.Run();
