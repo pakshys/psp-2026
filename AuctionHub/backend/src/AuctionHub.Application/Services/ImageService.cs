@@ -97,4 +97,29 @@ public class ImageService(
 
         await storage.DeleteAsync(key, ct);
     }
+
+    public async Task<(Stream Content, string ContentType)> OpenAsync(
+        Guid auctionId,
+        Guid imageId,
+        Guid? viewerId,
+        CancellationToken ct
+    )
+    {
+        await uow.BeginAsync(ct);
+
+        var auction = await auctions.GetAsync(auctionId, ct) ?? throw new NotFoundException();
+        if (auction.State == AuctionState.DRAFT && auction.SellerId != viewerId)
+            throw new NotFoundException();
+
+        var image = await images.GetAsync(auctionId, imageId, ct) ?? throw new NotFoundException();
+        await uow.CommitAsync(ct);
+
+        var type = image.MediaType switch
+        {
+            Media.PNG => "image/png",
+            Media.WEBP => "image/webp",
+            _ => "image/jpeg",
+        };
+        return (storage.Open(image.StorageKey), type);
+    }
 }

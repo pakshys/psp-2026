@@ -75,4 +75,39 @@ public class ImageRepository(UnitOfWork uow) : IImageRepository
                 )
             )
         ).ToList();
+
+    public Task<AuctionImage?> GetAsync(Guid auctionId, Guid imageId, CancellationToken ct) =>
+        uow.Connection.QuerySingleOrDefaultAsync<AuctionImage>(
+            new CommandDefinition(
+                """
+                SELECT *
+                FROM auction_images
+                WHERE id = @imageId AND
+                      auction_id = @auctionId
+                """,
+                new { auctionId, imageId },
+                uow.Transaction,
+                cancellationToken: ct
+            )
+        );
+
+    public async Task<IReadOnlyList<AuctionImage>> ListAsync(
+        Guid auctionId,
+        CancellationToken ct
+    ) =>
+        (
+            await uow.Connection.QueryAsync<AuctionImage>(
+                new CommandDefinition(
+                    """
+                    SELECT *
+                    FROM auction_images
+                    WHERE auction_id = @auctionId
+                    ORDER BY position
+                    """,
+                    new { auctionId },
+                    uow.Transaction,
+                    cancellationToken: ct
+                )
+            )
+        ).ToList();
 }
