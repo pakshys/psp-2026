@@ -1,6 +1,6 @@
 namespace AuctionHub.Application.Errors;
 
-public class InvalidCursor()
+public class InvalidCursorException()
     : AppException(
         ErrorCodes.InvalidCursor,
         "Invalid cursor"

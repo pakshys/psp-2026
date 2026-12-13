@@ -1,11 +1,12 @@
 using AuctionHub.Application.Interfaces;
 using AuctionHub.Domain.Accounts;
+using AuctionHub.Infrastructure.Persistence;
 using Dapper;
 using Npgsql;
 
 namespace AuctionHub.Infrastructure.Repositories;
 
-public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
+public class SessionRepository(NpgsqlDataSource db, UnitOfWork uow) : ISessionRepository
 {
     public async Task InsertAsync(Session session)
     {
@@ -81,11 +82,9 @@ public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
         return rowsAffected == 1;
     }
 
-    public async Task<int> RevokeAllAsync(Guid userId, DateTimeOffset now)
+    public async Task<int> RevokeAllAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
     {
-        await using var connection = await db.OpenConnectionAsync();
-
-        var rowsAffected = await connection.ExecuteAsync(
+        var rowsAffected = await uow.Connection.ExecuteAsync(new CommandDefinition(
             """
             UPDATE sessions
             SET revoked_at = @Now
@@ -96,8 +95,10 @@ public class SessionRepository(NpgsqlDataSource db) : ISessionRepository
             {
                 Now = now,
                 UserId = userId
-            }
-        );
+            },
+            uow.Transaction,
+            cancellationToken: ct
+        ));
 
         return rowsAffected;
     }

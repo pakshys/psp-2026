@@ -7,7 +7,8 @@ INSERT INTO users
   (gen_random_uuid(), 'bidder@example.com',  'Bidder',     '$PasswordHash$', 'MEMBER', NULL      ),
   (gen_random_uuid(), 'bidder2@example.com', 'Bidder2',    '$PasswordHash$', 'MEMBER', NULL      ),
   (gen_random_uuid(), 'watcher@example.com', 'Watcher',    '$PasswordHash$', 'MEMBER', NULL      ),
-  (gen_random_uuid(), 'blocked@example.com', 'Blocked',    '$PasswordHash$', 'MEMBER', now()     );
+  (gen_random_uuid(), 'blocked@example.com', 'Blocked',    '$PasswordHash$', 'MEMBER', now()     ),
+  (gen_random_uuid(), 'victim@example.com',  'Victim',     '$PasswordHash$', 'MEMBER', NULL      );
 
 INSERT INTO auctions
   (id,                seller_id,                                            title,               description, category,       type,         state,       start_at,                     end_at,                        revision, offer_sequence, ended_at, cancelled_at, cancelled_by,                                cancellation_reason) VALUES
