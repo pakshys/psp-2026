@@ -6,7 +6,12 @@ using AuctionHub.Application.Models;
 
 namespace AuctionHub.Application.Services;
 
-public sealed class AuctionQueryService(IUnitOfWork uow, IAuctionRepository auctions, IUserRepository users)
+public sealed class AuctionQueryService(
+    IUnitOfWork uow,
+    IAuctionRepository auctions,
+    IUserRepository users,
+    IImageRepository images
+)
 {
     public async Task<AuctionView> GetDetailAsync(Guid auctionId, Guid? viewerId, CancellationToken ct = default)
     {
@@ -120,7 +125,9 @@ public sealed class AuctionQueryService(IUnitOfWork uow, IAuctionRepository auct
             ? await auctions.GetResultAsync(auction.Id, ct)
             : null;
 
-        return new AuctionView(auction, sellerName, state, current, minimum, next, watching, result, now);
+        var imgs = await images.ListAsync(auction.Id, ct);
+
+        return new AuctionView(auction, sellerName, state, current, minimum, next, watching, result, imgs, now);
     }
 
     // Accepts only exact names ("ACTIVE"), not numbers ("1") or other casings.

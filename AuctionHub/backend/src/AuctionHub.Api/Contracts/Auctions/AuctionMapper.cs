@@ -53,6 +53,7 @@ public static class AuctionMapper
             MinimumBidCents = view.MinimumBidCents,
             NextPriceChangeAt = view.NextPriceChangeAt,
             IsWatching = view.IsWatching,
+            Images = ToImages(view),
             Result = ToResult(view.Result),
         };
 
@@ -79,8 +80,23 @@ public static class AuctionMapper
         CurrentPriceCents = view.CurrentPriceCents,
         MinimumBidCents = view.MinimumBidCents,
         NextPriceChangeAt = view.NextPriceChangeAt,
-        Images = [],
+        Images = ToImages(view),
         IsWatching = view.IsWatching,
         ServerTime = view.ServerTime,
     };
+
+    public static string ImageUrl(Guid auctionId, Guid imageId) =>
+        $"/api/v1/auctions/{auctionId}/images/{imageId}";
+
+    private static List<Image> ToImages(AuctionView v)
+    {
+        return v
+            .Images.Select(i => new Image
+            {
+                Id = i.Id,
+                Url = ImageUrl(v.Auction.Id, i.Id),
+                Position = i.Position,
+            })
+            .ToList();
+    }
 }

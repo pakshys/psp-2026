@@ -1,4 +1,5 @@
 using AuctionHub.Api.Auth;
+using AuctionHub.Api.Contracts.Auctions;
 using AuctionHub.Application.Errors;
 using AuctionHub.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -33,7 +34,7 @@ public class ImagesController(ImageService imageService) : ControllerBase
             new
             {
                 id = image.Id,
-                url = "", // frontend expects to receive an url to the GET endpoint here, but the spec doesn't define a GET endpoint for images ¯\_(ツ)_/¯
+                url = AuctionMapper.ImageUrl(id, image.Id),
                 position = image.Position,
                 serverTime = image.CreatedAt,
             }
@@ -45,5 +46,13 @@ public class ImagesController(ImageService imageService) : ControllerBase
     {
         await imageService.DeleteAsync(id, imageId, User.UserId(), ct);
         return StatusCode(204);
+    }
+
+    [HttpGet("{id:guid}/images/{imageId:guid}")]
+    public async Task<IActionResult> GetImage(Guid id, Guid imageId, CancellationToken ct)
+    {
+        Guid? viewerId = User.Identity?.IsAuthenticated == true ? User.UserId() : null;
+        var (content, type) = await imageService.OpenAsync(id, imageId, viewerId, ct);
+        return File(content, type);
     }
 }

@@ -9,4 +9,5 @@ public sealed record AuctionView(
     DateTimeOffset? NextPriceChangeAt,
     bool IsWatching,
     AuctionResult? Result,
+    IReadOnlyList<AuctionImage> Images,
     DateTimeOffset ServerTime);
