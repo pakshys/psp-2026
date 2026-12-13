@@ -74,7 +74,7 @@ export async function initNavigation(activePage) {
   const user = getCurrentUser();
   nav.innerHTML = `
     <div>
-      <span class="cds-brand">AUCTIONHUB</span>
+      <a href="/index.html" class="cds-brand">AUCTIONHUB</span>
       ${buildNavLinks(activePage, user)}
     </div>
     <div>${buildRightNavSection(activePage, user)}</div>
