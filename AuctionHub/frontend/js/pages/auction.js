@@ -46,14 +46,6 @@ async function runAction(fn) {
   }
 }
 
-function idempotencyKeyFor(path, body) {
-  const fingerprint = path + JSON.stringify(body);
-  if (!pendingKey || pendingKey.fingerprint !== fingerprint) {
-    pendingKey = { fingerprint, key: generateUUID() };
-  }
-  return pendingKey.key;
-}
-
 function isCurrentUserSeller() {
   if (!currentUser || !auction) {
     return false;
@@ -409,34 +401,6 @@ async function loadAuctionDetail() {
   }
 }
 
-async function submitOffer(inputId, successMessage, confirmMessage) {
-  const rawVal = document.getElementById(inputId).value;
-  const cents = parseEurosStringToCents(rawVal);
-  if (cents === null || cents <= 0) {
-    showBanner('Enter a valid amount in EUR.', true);
-    return;
-  }
-
-  if (confirmMessage && !confirm(confirmMessage(cents))) {
-    return;
-  }
-
-  const path = `/auctions/${encodeURIComponent(auctionId)}/offers`;
-  const payload = { amountCents: cents };
-  const key = idempotencyKeyFor(path, payload);
-
-  await runAction(async () => {
-    await apiRequest(path, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': key },
-      body: payload
-    });
-    pendingKey = null;
-    showBanner(successMessage);
-    await loadAuctionDetail();
-  });
-}
-
 function submitAscendingBid() {
   return submitOffer('bid-amount', 'Bid accepted!', null);
 }
@@ -447,66 +411,6 @@ function submitSealedOffer() {
     'Sealed offer recorded!',
     (cents) => `Submit final sealed offer of ${formatEur(cents)}? This cannot be changed.`
   );
-}
-
-async function attemptPurchaseAtPrice(priceCents, allowRetryOnChange) {
-  const path = `/auctions/${encodeURIComponent(auctionId)}/purchase`;
-  const payload = { expectedPriceCents: priceCents };
-  const key = idempotencyKeyFor(path, payload);
-
-  try {
-    await apiRequest(path, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': key },
-      body: payload
-    });
-    pendingKey = null;
-    showBanner('Purchase successful! You won the auction.');
-    await loadAuctionDetail();
-  } catch (err) {
-    await loadAuctionDetail();
-    if (allowRetryOnChange && err?.code === 'PRICE_CHANGED') {
-      const updatedCents = err?.details?.currentPriceCents ?? auction?.currentPriceCents;
-      if (typeof updatedCents === 'number') {
-        const retryConfirmed = confirm(`Price changed to ${formatEur(updatedCents)}. Confirm purchase at this new price?`);
-        if (retryConfirmed) {
-          await attemptPurchaseAtPrice(updatedCents, false);
-          return;
-        }
-      }
-    }
-    throw err;
-  }
-}
-
-async function submitDescendingPurchase() {
-  const currentPrice = auction?.currentPriceCents;
-  if (!confirm(`Confirm purchase at ${formatEur(currentPrice)}?`)) {
-    return;
-  }
-
-  await runAction(async () => {
-    await attemptPurchaseAtPrice(currentPrice, true);
-  });
-}
-
-async function toggleWatch() {
-  const method = auction.isWatching ? 'DELETE' : 'PUT';
-  await runAction(async () => {
-    await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/watch`, { method });
-    await loadAuctionDetail();
-  });
-}
-
-async function cancelScheduledAuction() {
-  const reason = prompt('Enter cancellation reason (10-500 characters):');
-  if (!reason) {
-    return;
-  }
-  await runAction(async () => {
-    await apiRequest(`/auctions/${encodeURIComponent(auctionId)}/cancel`, { method: 'POST', body: { reason } });
-    await loadAuctionDetail();
-  });
 }
 
 function setupPageEvents() {
