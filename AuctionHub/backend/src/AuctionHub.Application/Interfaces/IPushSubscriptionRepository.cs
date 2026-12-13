@@ -11,4 +11,5 @@ public interface IPushSubscriptionRepository
     Task UpdateKeysAsync(Guid id, string p256dh, string auth, CancellationToken ct);
     Task<List<PushSubscription>> ListByUserAsync(Guid userId, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);
+    Task DeleteAllByUserAsync(Guid userId, CancellationToken ct);
 }

@@ -11,6 +11,7 @@ public class ModerationService(
     IUnitOfWork uow,
     IUserRepository users,
     ISessionRepository sessions,
+    IPushSubscriptionRepository push,
     IAuditRepository audits)
 {
     private const int ReasonMinLength = 10;
@@ -39,7 +40,8 @@ public class ModerationService(
 
         await users.BlockAsync(targetId, now, ct);
         await sessions.RevokeAllAsync(targetId, now, ct);
-        // TODO: DISABLE ALL PUSH NOTIFS WHEN EXISTS
+        await push.DeleteAllByUserAsync(targetId, ct);
+
         await audits.InsertAsync(new AuditAction{
             Id = Guid.NewGuid(),
             ActorId = adminId,
