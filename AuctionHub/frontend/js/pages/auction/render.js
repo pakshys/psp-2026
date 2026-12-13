@@ -56,6 +56,9 @@ export function renderActionControls(auction, canWatch, canCancel) {
   }
 
   cancelBtn.classList.toggle('hidden', !canCancel);
+  if (canCancel) {
+    cancelBtn.textContent = auction.state === 'ACTIVE' ? 'Cancel Active Auction' : 'Cancel Scheduled Auction';
+  }
 }
 
 function formatPriceSummary(auction) {
