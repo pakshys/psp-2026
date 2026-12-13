@@ -1,0 +1,96 @@
+http
+@host = https://localhost:7085/api/v1
+@json = application/json
+
+### login as victim -> 200
+# @name loginVictim
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "email": "victim@example.com", "password": "password123456" }
+
+### member lists users -> 403 FORBIDDEN
+GET {{host}}/admin/users
+
+### member reads audit -> 403 FORBIDDEN
+GET {{host}}/admin/audit
+
+### member tries to block without CSRF -> 403 CSRF_INVALID
+PUT {{host}}/admin/users/{{loginVictim.response.body.$.user.id}}/block
+Content-Type: {{json}}
+
+{ "reason": "Unauthorized attempt" }
+
+### member tries to block with CSRF -> 403 FORBIDDEN
+PUT {{host}}/admin/users/{{loginVictim.response.body.$.user.id}}/block
+Content-Type: {{json}}
+X-CSRF-Token: {{loginVictim.response.body.$.csrfToken}}
+
+{ "reason": "Unauthorized attempt" }
+
+
+
+### login as admin -> 200
+# @name loginAdmin
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "email": "admin@example.com", "password": "password123456" }
+
+### list users -> 200, no passwordHashes
+GET {{host}}/admin/users
+
+### filter users by text -> only victim
+GET {{host}}/admin/users?q=victim
+
+### filter blocked users
+GET {{host}}/admin/users?blocked=true
+
+### block victim -> 200, blockedAt set
+PUT {{host}}/admin/users/{{loginVictim.response.body.$.user.id}}/block
+Content-Type: {{json}}
+X-CSRF-Token: {{loginAdmin.response.body.$.csrfToken}}
+
+{ "reason": "Spamming auctions repeatedly" }
+
+
+### try to log into victim while blocked -> 403 ACCOUNT_BLOCKED
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "email": "victim@example.com", "password": "password123456" }
+
+### log back into admin -> 200
+# @name loginAdmin2
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "email": "admin@example.com", "password": "password123456" }
+
+### unblock victim -> 200, blockedAt null
+DELETE {{host}}/admin/users/{{loginVictim.response.body.$.user.id}}/block
+X-CSRF-Token: {{loginAdmin2.response.body.$.csrfToken}}
+
+### unblock again -> 200, no additional audit entry
+DELETE {{host}}/admin/users/{{loginVictim.response.body.$.user.id}}/block
+X-CSRF-Token: {{loginAdmin2.response.body.$.csrfToken}}
+
+### victim can login again -> 200
+# @name loginVictim2
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "email": "victim@example.com", "password": "password123456" }
+
+### admin logs in again -> 200
+# @name loginAdmin3
+POST {{host}}/auth/login
+Content-Type: {{json}}
+
+{ "email": "admin@example.com", "password": "password123456" }
+
+### check audit logs -> exactly ONE USER_BLOCKED and ONE USER_UNBLOCKED
+GET {{host}}/admin/audit?userId={{loginVictim.response.body.$.user.id}}
+
+### blocked users filter -> victim no longer appears
+GET {{host}}/admin/users?blocked=true

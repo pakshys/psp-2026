@@ -18,6 +18,7 @@ using AuctionHub.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.FileProviders;
 using AuctionHub.Infrastructure.Storage;
+using AuctionHub.Domain.Moderation;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,6 +37,7 @@ dataSourceBuilder.MapEnum<OfferKind>("offer_kind", new IdentityNameTranslator())
 dataSourceBuilder.MapEnum<OutboxKind>("event_kind", new IdentityNameTranslator());
 dataSourceBuilder.MapEnum<AuctionOutcome>("outcome", new IdentityNameTranslator());
 dataSourceBuilder.MapEnum<NotificationType>("notification_type", new IdentityNameTranslator());
+dataSourceBuilder.MapEnum<AuditActionType>("audit_action", new IdentityNameTranslator());
 var dataSource = dataSourceBuilder.Build();
 builder.Services.AddSingleton(dataSource);
 
@@ -63,11 +65,13 @@ builder.Services.AddSingleton<ITokenGenerator, TokenGenerator>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<ImageService>();
 builder.Services.AddSingleton<IImageProcessor, ImageProcessor>();
+builder.Services.AddScoped<IAuditRepository, AuditRepository>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<IWatchlistRepository, WatchlistRepository>();
 builder.Services.AddScoped<WatchlistService>();
 builder.Services.AddScoped<IdentityService>();
 builder.Services.AddScoped<AuctionService>();
+builder.Services.AddScoped<ModerationService>();
 builder.Services.AddScoped<UnitOfWork>();
 builder.Services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<UnitOfWork>());
 builder.Services.AddScoped<AuctionQueryService>();
