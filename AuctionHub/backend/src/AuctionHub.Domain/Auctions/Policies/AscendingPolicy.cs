@@ -6,7 +6,7 @@ public class AscendingPolicy : IAuctionPolicy
 
     public OfferKind OfferKind => OfferKind.BID;
 
-    public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset startAt, DateTimeOffset endAt)
+    public List<AuctionError> ValidateConfig(AuctionPriceConfig config, DateTimeOffset? startAt, DateTimeOffset? endAt)
     {
         List<AuctionError> errors = new List<AuctionError>();
         if (config.StartingPriceCents is null)

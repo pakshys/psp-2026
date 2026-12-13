@@ -13,4 +13,9 @@ public interface IAuctionRepository
     Task MarkPublishedAsync(Auction auction, CancellationToken ct);
     Task DeleteDraftAsync(Guid auctionId, CancellationToken ct);
     Task MarkCancelledAsync(Auction auction, CancellationToken ct);
+    Task<Auction?> GetAuctionAsync(Guid auctionId, CancellationToken ct);
+    Task<long?> GetHighestOfferAmountAsync(Guid auctionId, CancellationToken ct);
+    Task<bool> IsWatchingAsync(Guid userId, Guid auctionId, CancellationToken ct);
+    Task<AuctionResult?> GetResultAsync(Guid auctionId, CancellationToken ct);
+    Task<List<(Auction Auction, string SellerDisplayName)>> ListPublicAsync(AuctionListQuery query, DateTimeOffset now, CancellationToken ct);
 }

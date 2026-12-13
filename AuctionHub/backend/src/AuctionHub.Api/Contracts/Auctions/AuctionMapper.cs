@@ -1,5 +1,7 @@
 using DomainAuction = global::Auction;
 using DomainAuctionPriceConfig = global::AuctionPriceConfig;
+using AuctionHub.Application.Models;
+using DomainAuctionResult = global::AuctionResult;
 
 namespace AuctionHub.Api.Contracts.Auctions;
 
@@ -41,5 +43,44 @@ public static class AuctionMapper
         DecrementCents = config.DecrementCents,
         StepSeconds = config.StepSeconds,
         MinimumOfferCents = config.MinimumOfferCents
+    };
+
+    public static AuctionDetail ToDetail(AuctionView view) =>
+        ToDetail(view.Auction, view.SellerDisplayName, view.ServerTime) with
+        {
+            State = Enum.Parse<AuctionState>(view.State.ToString()),
+            CurrentPriceCents = view.CurrentPriceCents,
+            MinimumBidCents = view.MinimumBidCents,
+            NextPriceChangeAt = view.NextPriceChangeAt,
+            IsWatching = view.IsWatching,
+            Result = ToResult(view.Result),
+        };
+
+    private static AuctionResult? ToResult(DomainAuctionResult? result) => result is null ? null : new()
+    {
+        Outcome = Enum.Parse<AuctionOutcome>(result.Outcome.ToString()),
+        WinningAmountCents = result.WinningAmountCents,
+        SettledAt = result.SettledAt,
+    };
+
+
+    public static PublicAuctionDetail ToPublicDetail(AuctionView view) => new()
+    {
+        Id = view.Auction.Id,
+        Seller = new SellerSummary { Id = view.Auction.SellerId, DisplayName = view.SellerDisplayName },
+        Title = view.Auction.Title,
+        Category = view.Auction.Category?.ToString(),
+        Type = Enum.Parse<AuctionType>(view.Auction.Type.ToString()),
+        State = Enum.Parse<AuctionState>(view.State.ToString()),
+        Revision = view.Auction.Revision,
+        StartAt = view.Auction.StartAt,
+        EndAt = view.Auction.EndAt,
+        CreatedAt = view.Auction.CreatedAt,
+        CurrentPriceCents = view.CurrentPriceCents,
+        MinimumBidCents = view.MinimumBidCents,
+        NextPriceChangeAt = view.NextPriceChangeAt,
+        Images = [],
+        IsWatching = view.IsWatching,
+        ServerTime = view.ServerTime,
     };
 }
