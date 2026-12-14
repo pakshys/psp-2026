@@ -5,7 +5,7 @@ using AuctionHub.Domain.Notifications;
 
 namespace AuctionHub.Application.Services;
 
-public class NotificationService(IUnitOfWork uow, INotificationRepository notifications)
+public class NotificationService(IUnitOfWork uow, INotificationRepository notifications, IEventStreamService eventStream)
 {
     public async Task<NotificationList> ListAsync(
         Guid userId,
@@ -27,6 +27,8 @@ public class NotificationService(IUnitOfWork uow, INotificationRepository notifi
         await uow.BeginAsync(ct);
         var notification = await notifications.MarkReadAsync(id, userId, ct);
         await uow.CommitAsync(ct);
+
+        eventStream.PublishInboxUpdated(userId, "READ");
 
         return notification;
     }
