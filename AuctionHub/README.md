@@ -13,7 +13,7 @@ docker compose up -d
 
 2. Starting the backend:
 ```sh
-dotnet run --project backend/src/AuctionHub.Api
+dotnet run --project backend/src/AuctionHub.Api --launch-profile https
 ```
 
 In another terminal:
