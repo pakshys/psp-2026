@@ -1,32 +1,36 @@
+import { apiRequest } from '../core/api.js';
+import { bootPage } from '../core/page.js';
+import { showNotice } from '../lib/dom.js';
+
 let isRegisterMode = false;
 
-function showError(message) {
+function showLoginError(message) {
   showNotice('error-box', message, true);
 }
 
-function hideError() {
+function hideLoginError() {
   document.getElementById('error-box').classList.add('hidden');
 }
 
 function getReturnUrl() {
   const raw = new URLSearchParams(window.location.search).get('return');
-  if (raw) {
-    try {
-      const url = new URL(raw, window.location.href);
-      if (url.origin === window.location.origin) {
-        return url.pathname + url.search;
-      }
-    } catch (err) {
-      // Fall through to default page
-    }
+  if (!raw) {
+    return '/index.html';
   }
+
+  try {
+    const url = new URL(raw, window.location.href);
+    if (url.origin === window.location.origin) {
+      return url.pathname + url.search;
+    }
+  } catch (err) {
+    // Fall through to default page
+  }
+
   return '/index.html';
 }
 
-function toggleAuthMode() {
-  isRegisterMode = !isRegisterMode;
-  hideError();
-
+function applyAuthModeUi() {
   const nameGroup = document.getElementById('name-group');
   const nameInput = document.getElementById('displayName');
   const passwordInput = document.getElementById('password');
@@ -42,21 +46,28 @@ function toggleAuthMode() {
     confirmGroup.classList.remove('hidden');
     nameInput.required = true;
     confirmInput.required = true;
-  } else {
-    document.getElementById('form-title').textContent = 'Sign In';
-    document.getElementById('submit-btn').textContent = 'Sign In';
-    document.getElementById('toggle-mode-btn').textContent = 'Need an account? Register';
-    passwordInput.setAttribute('autocomplete', 'current-password');
-    nameGroup.classList.add('hidden');
-    confirmGroup.classList.add('hidden');
-    nameInput.required = false;
-    confirmInput.required = false;
+    return;
   }
+
+  document.getElementById('form-title').textContent = 'Sign In';
+  document.getElementById('submit-btn').textContent = 'Sign In';
+  document.getElementById('toggle-mode-btn').textContent = 'Need an account? Register';
+  passwordInput.setAttribute('autocomplete', 'current-password');
+  nameGroup.classList.add('hidden');
+  confirmGroup.classList.add('hidden');
+  nameInput.required = false;
+  confirmInput.required = false;
+}
+
+function toggleAuthMode() {
+  isRegisterMode = !isRegisterMode;
+  hideLoginError();
+  applyAuthModeUi();
 }
 
 async function handleAuthSubmit(event) {
   event.preventDefault();
-  hideError();
+  hideLoginError();
 
   const password = document.getElementById('password').value;
   const payload = {
@@ -67,7 +78,7 @@ async function handleAuthSubmit(event) {
   if (isRegisterMode) {
     const confirmPassword = document.getElementById('confirmPassword').value;
     if (password !== confirmPassword) {
-      showError('Passwords do not match.');
+      showLoginError('Passwords do not match.');
       return;
     }
     payload.displayName = document.getElementById('displayName').value;
@@ -79,7 +90,7 @@ async function handleAuthSubmit(event) {
     await apiRequest(endpoint, { method: 'POST', body: payload });
     window.location.href = getReturnUrl();
   } catch (err) {
-    showError(err?.message || 'Authentication failed');
+    showLoginError(err?.message || 'Authentication failed');
   }
 }
 
@@ -88,9 +99,4 @@ function setupPageEvents() {
   document.getElementById('auth-form').addEventListener('submit', handleAuthSubmit);
 }
 
-async function startPage() {
-  setupPageEvents();
-  await initNavigation('login');
-}
-
-startPage();
+bootPage({ nav: 'login', setup: setupPageEvents });

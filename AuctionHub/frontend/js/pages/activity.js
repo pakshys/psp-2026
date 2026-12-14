@@ -1,4 +1,7 @@
-let currentScope = 'selling';
+import { apiRequest } from '../core/api.js';
+import { bootPage } from '../core/page.js';
+import { escapeHtml } from '../lib/dom.js';
+import { formatTime } from '../lib/datetime.js';
 
 function updateScopeButtons(scope) {
   document.querySelectorAll('.scope-btn').forEach((btn) => {
@@ -8,6 +11,7 @@ function updateScopeButtons(scope) {
 
 function renderActivityRow(item) {
   const safeId = encodeURIComponent(item.id);
+  const stateLower = escapeHtml(String(item.state || '').toLowerCase());
   const actionLink = item.state === 'DRAFT'
     ? `<a href="/pages/create.html?id=${safeId}" class="btn btn-secondary">Edit Draft</a>`
     : `<a href="/pages/auction.html?id=${safeId}" class="btn btn-primary">Open</a>`;
@@ -16,7 +20,7 @@ function renderActivityRow(item) {
     <tr>
       <td>${escapeHtml(item.title || '(Untitled Draft)')}</td>
       <td>${escapeHtml(item.type)}</td>
-      <td><span class="tag tag-${escapeHtml(String(item.state || '').toLowerCase())}">${escapeHtml(item.state)}</span></td>
+      <td><span class="tag tag-${stateLower}">${escapeHtml(item.state)}</span></td>
       <td>${escapeHtml(formatTime(item.endAt))}</td>
       <td>${actionLink}</td>
     </tr>
@@ -24,7 +28,6 @@ function renderActivityRow(item) {
 }
 
 async function loadScope(scope) {
-  currentScope = scope;
   updateScopeButtons(scope);
   const tbody = document.getElementById('activity-body');
 
@@ -46,12 +49,9 @@ function setupPageEvents() {
   });
 }
 
-async function startPage() {
-  setupPageEvents();
-  if (!(await requireLogin('activity'))) {
-    return;
-  }
-  await loadScope(currentScope);
-}
-
-startPage();
+bootPage({
+  nav: 'activity',
+  requireAuth: true,
+  setup: setupPageEvents,
+  init: () => loadScope('selling')
+});

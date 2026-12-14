@@ -1,24 +1,14 @@
-let currentUser = null;
+import { apiRequest } from './api.js';
+import { clearSession, getCurrentUser, loadCurrentSession } from './session.js';
+import { escapeHtml } from '../lib/dom.js';
+import { onRealtime } from './realtime.js';
 
-async function loadCurrentSession() {
-  try {
-    const sessionData = await apiRequest('/auth/session');
-    currentUser = sessionData.user;
-    sessionStorage.setItem('csrfToken', sessionData.csrfToken);
-  } catch (err) {
-    if (err?.status === 401 || err?.code === 'UNAUTHENTICATED' || err?.code === 'ACCOUNT_BLOCKED') {
-      currentUser = null;
-      sessionStorage.removeItem('csrfToken');
-    }
-  }
-}
-
-function buildNavLinks(activePage) {
+function buildNavLinks(activePage, user) {
   const items = [
     { page: 'browse', href: '/index.html', label: 'Browse' }
   ];
 
-  if (currentUser) {
+  if (user) {
     items.push(
       { page: 'activity', href: '/pages/activity.html', label: 'My Activity' },
       { page: 'create', href: '/pages/create.html', label: 'New Auction' },
@@ -26,7 +16,7 @@ function buildNavLinks(activePage) {
       { page: 'account', href: '/pages/account.html', label: 'Account' }
     );
 
-    if (currentUser.role === 'ADMIN') {
+    if (user.role === 'ADMIN') {
       items.push({ page: 'admin', href: '/pages/admin.html', label: 'Administration' });
     }
   }
@@ -39,14 +29,14 @@ function buildNavLinks(activePage) {
     .join('');
 }
 
-function buildRightNavSection(activePage) {
-  if (!currentUser) {
+function buildRightNavSection(activePage, user) {
+  if (!user) {
     const activeClass = activePage === 'login' ? ' class="active"' : '';
     return `<a href="/pages/login.html"${activeClass}>Sign in / Register</a>`;
   }
 
   return `
-    <span class="nav-user-label">${escapeHtml(currentUser.displayName)}</span>
+    <span class="nav-user-label">${escapeHtml(user.displayName)}</span>
     <a href="#" id="logout-btn">Sign out</a>
   `;
 }
@@ -58,12 +48,11 @@ async function handleSignOut(event) {
   } catch (err) {
     // Continue sign-out redirect even if session already expired
   }
-  currentUser = null;
-  sessionStorage.removeItem('csrfToken');
+  clearSession();
   window.location.href = '/index.html';
 }
 
-async function updateUnreadCount() {
+export async function updateUnreadCount() {
   try {
     const data = await apiRequest('/notifications/unread-count');
     const badge = document.getElementById('nav-unread');
@@ -75,7 +64,7 @@ async function updateUnreadCount() {
   }
 }
 
-async function initNavigation(activePage) {
+export async function initNavigation(activePage) {
   await loadCurrentSession();
 
   const nav = document.getElementById('navbar');
@@ -83,23 +72,26 @@ async function initNavigation(activePage) {
     return;
   }
 
+  const user = getCurrentUser();
   nav.innerHTML = `
     <div>
-      <span class="cds-brand">AUCTIONHUB</span>
-      ${buildNavLinks(activePage)}
+      <a href="/index.html" class="cds-brand">AUCTIONHUB</a>
+      ${buildNavLinks(activePage, user)}
     </div>
-    <div>${buildRightNavSection(activePage)}</div>
+    <div>${buildRightNavSection(activePage, user)}</div>
   `;
 
-  if (currentUser) {
+  if (user) {
     document.getElementById('logout-btn').addEventListener('click', handleSignOut);
+    onRealtime('inbox.updated', updateUnreadCount);
+    onRealtime('sync.required', updateUnreadCount);
     await updateUnreadCount();
   }
 }
 
-async function requireLogin(activePage) {
+export async function requireLogin(activePage) {
   await initNavigation(activePage);
-  if (!currentUser) {
+  if (!getCurrentUser()) {
     const back = window.location.pathname.split('/').pop() + window.location.search;
     window.location.href = '/pages/login.html?return=' + encodeURIComponent(back);
     return false;

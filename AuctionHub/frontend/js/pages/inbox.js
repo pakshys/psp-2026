@@ -1,3 +1,9 @@
+import { apiRequest } from '../core/api.js';
+import { bootPage } from '../core/page.js';
+import { updateUnreadCount } from '../core/nav.js';
+import { attempt, delegate, escapeHtml, showNotice } from '../lib/dom.js';
+import { formatTime } from '../lib/datetime.js';
+
 let unreadOnly = false;
 
 function updateFilterButtons() {
@@ -30,6 +36,7 @@ function renderNotificationCard(notif) {
 async function loadNotifications() {
   updateFilterButtons();
   const listEl = document.getElementById('notif-list');
+
   try {
     const data = await apiRequest(`/notifications?unreadOnly=${unreadOnly}`);
     if (!data.items || data.items.length === 0) {
@@ -38,25 +45,24 @@ async function loadNotifications() {
     }
     listEl.innerHTML = data.items.map(renderNotificationCard).join('');
   } catch (err) {
-    listEl.innerHTML =
-      `<div class="tile notification-banner notification-error">${escapeHtml(err?.message || 'Could not load notifications.')}</div>`;
+    const msg = escapeHtml(err?.message || 'Could not load notifications.');
+    listEl.innerHTML = `<div class="tile notification-banner notification-error">${msg}</div>`;
   }
 }
 
-async function markRead(id) {
-  try {
+function markRead(id) {
+  return attempt(async () => {
     await apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PUT', body: {} });
     await updateUnreadCount();
     await loadNotifications();
-  } catch (err) {
-    showNotice('notif-list', err?.message || 'Could not mark notification as read.', true);
-  }
+  }, (text, isError) => showNotice('notif-list', text, isError), 'Could not mark notification as read.');
 }
 
 async function openNotification(id, auctionId) {
   if (!auctionId || auctionId === 'null') {
     return;
   }
+
   try {
     await apiRequest(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PUT', body: {} });
   } catch (err) {
@@ -66,39 +72,22 @@ async function openNotification(id, auctionId) {
   }
 }
 
-function handleNotificationListClick(event) {
-  const markBtn = event.target.closest('.mark-read-btn');
-  if (markBtn) {
-    markRead(markBtn.dataset.id);
-    return;
-  }
-
-  const openBtn = event.target.closest('.open-notif-btn');
-  if (openBtn) {
-    openNotification(openBtn.dataset.id, openBtn.dataset.auctionId);
-  }
+function setFilter(onlyUnread) {
+  unreadOnly = onlyUnread;
+  loadNotifications();
 }
 
 function setupPageEvents() {
-  document.getElementById('filter-all').addEventListener('click', () => {
-    unreadOnly = false;
-    loadNotifications();
-  });
+  document.getElementById('filter-all').addEventListener('click', () => setFilter(false));
+  document.getElementById('filter-unread').addEventListener('click', () => setFilter(true));
 
-  document.getElementById('filter-unread').addEventListener('click', () => {
-    unreadOnly = true;
-    loadNotifications();
-  });
-
-  document.getElementById('notif-list').addEventListener('click', handleNotificationListClick);
+  delegate('notif-list', '.mark-read-btn', (btn) => markRead(btn.dataset.id));
+  delegate('notif-list', '.open-notif-btn', (btn) => openNotification(btn.dataset.id, btn.dataset.auctionId));
 }
 
-async function startPage() {
-  setupPageEvents();
-  if (!(await requireLogin('inbox'))) {
-    return;
-  }
-  await loadNotifications();
-}
-
-startPage();
+bootPage({
+  nav: 'inbox',
+  requireAuth: true,
+  setup: setupPageEvents,
+  init: loadNotifications
+});

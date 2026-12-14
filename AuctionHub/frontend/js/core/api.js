@@ -1,9 +1,8 @@
-const API_BASE = '/api/v1';
+export const API_BASE = '/api/v1';
 
-function generateUUID() {
+export function generateUUID() {
   return crypto.randomUUID();
 }
-
 
 function buildRequestHeaders(options) {
   const headers = Object.assign({}, options.headers || {});
@@ -22,7 +21,7 @@ function buildRequestHeaders(options) {
   return headers;
 }
 
-async function apiRequest(path, options = {}) {
+export async function apiRequest(path, options = {}) {
   const headers = buildRequestHeaders(options);
   let body = options.body;
 
