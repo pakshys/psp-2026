@@ -81,4 +81,22 @@ public class PushSubscriptionRepository(UnitOfWork uow) : IPushSubscriptionRepos
             """,
             new { id }, uow.Transaction, cancellationToken: ct));
     }
+
+    public async Task DeleteAllByUserAsync(Guid userId, CancellationToken ct)
+    {
+        await uow.Connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                DELETE FROM push_deliveries
+                WHERE subscription_id IN (
+                    SELECT id FROM push_subscriptions WHERE user_id = @userId
+                );
+                DELETE FROM push_subscriptions WHERE user_id = @userId;
+                """,
+                new { userId },
+                uow.Transaction,
+                cancellationToken: ct
+            )
+        );
+    }
 }
