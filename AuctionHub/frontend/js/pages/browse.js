@@ -54,15 +54,17 @@ function renderAuctionCard(item) {
   return `
     <div class="tile">
       ${imageHtml}
-      <div class="card-header-row">
-        <span class="tag">${escapeHtml(item.type)}</span>
-        <span class="tag ${stateClass}">${escapeHtml(item.state)}</span>
+      <div class="card-body">
+        <div class="card-header-row">
+          <span class="tag">${escapeHtml(item.type)}</span>
+          <span class="tag ${stateClass}">${escapeHtml(item.state)}</span>
+        </div>
+        <h3 title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</h3>
+        <p class="card-category">${escapeHtml(item.category)}</p>
+        <p class="card-price"><strong>Price:</strong> ${escapeHtml(priceText)}</p>
+        <p class="card-ends">Ends: ${escapeHtml(formatTime(item.endAt))}</p>
+        <a href="/pages/auction.html?id=${encodeURIComponent(item.id)}" class="btn btn-primary btn-full">Open Auction</a>
       </div>
-      <h3>${escapeHtml(item.title)}</h3>
-      <p class="card-category">${escapeHtml(item.category)}</p>
-      <p class="card-price"><strong>Price:</strong> ${escapeHtml(priceText)}</p>
-      <p class="card-ends">Ends: ${escapeHtml(formatTime(item.endAt))}</p>
-      <a href="/pages/auction.html?id=${encodeURIComponent(item.id)}" class="btn btn-primary btn-full">Open Auction</a>
     </div>
   `;
 }
