@@ -14,7 +14,8 @@ public class AuctionService(
     IImageRepository images,
     IImageStorage storage,
     IAuctionTransitions transitions,
-    IEnumerable<IAuctionPolicy> policies
+    IEnumerable<IAuctionPolicy> policies,
+    IEventStreamService eventStream
 )
 {
     public async Task<Auction> CreateDraftAsync
@@ -152,6 +153,7 @@ public class AuctionService(
 
         await auctions.MarkCancelledAsync(auction, ct);
         await uow.CommitAsync(ct);
+        eventStream.PublishAuctionUpdated(auction.Id, auction.Revision);
         return auction;
     }
 
