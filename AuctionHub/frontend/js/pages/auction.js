@@ -1,6 +1,6 @@
 import { apiRequest } from '../core/api.js';
 import { bootPage } from '../core/page.js';
-import { connectRealtime } from '../core/realtime.js';
+import { onRealtime } from '../core/realtime.js';
 import { getCurrentUser } from '../core/session.js';
 import { formatEur } from '../lib/money.js';
 import { auctionState } from './auction/state.js';
@@ -174,6 +174,9 @@ function setupPageEvents() {
   });
 
   window.addEventListener('beforeunload', stopAllAuctionTimers);
+
+  onRealtime('auction.updated', loadAuctionDetail);
+  onRealtime('sync.required', loadAuctionDetail);
 }
 
 async function initPage() {
