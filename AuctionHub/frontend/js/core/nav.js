@@ -1,6 +1,7 @@
 import { apiRequest } from './api.js';
 import { clearSession, getCurrentUser, loadCurrentSession } from './session.js';
 import { escapeHtml } from '../lib/dom.js';
+import { onRealtime } from './realtime.js';
 
 function buildNavLinks(activePage, user) {
   const items = [
@@ -82,6 +83,8 @@ export async function initNavigation(activePage) {
 
   if (user) {
     document.getElementById('logout-btn').addEventListener('click', handleSignOut);
+    onRealtime('inbox.updated', updateUnreadCount);
+    onRealtime('sync.required', updateUnreadCount);
     await updateUnreadCount();
   }
 }

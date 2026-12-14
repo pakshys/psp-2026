@@ -1,6 +1,6 @@
 import { apiRequest } from '../core/api.js';
 import { bootPage } from '../core/page.js';
-import { connectRealtime } from '../core/sse.js';
+import { connectRealtime } from '../core/realtime.js';
 import { getCurrentUser } from '../core/session.js';
 import { formatEur } from '../lib/money.js';
 import { auctionState } from './auction/state.js';
@@ -185,10 +185,14 @@ async function initPage() {
   try {
     await loadAuctionDetail();
     startCountdownTicker(() => renderAuctionCountdown(auctionState.auction));
-    connectRealtime([auctionState.id], loadAuctionDetail);
   } catch (err) {
     showAuctionBanner(err?.message || 'Could not load auction details.', true);
   }
 }
 
-bootPage({ nav: '', setup: setupPageEvents, init: initPage });
+bootPage({
+  nav: '',
+  realtime: { auctionIds: auctionState.id ? [auctionState.id] : [] },
+  setup: setupPageEvents,
+  init: initPage
+});
