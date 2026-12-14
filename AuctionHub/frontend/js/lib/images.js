@@ -1,3 +1,5 @@
+export const PLACEHOLDER_IMAGE = '/svgs/placeholder.svg';
+
 export function getImageItems(images) {
   if (!Array.isArray(images)) {
     return [];
