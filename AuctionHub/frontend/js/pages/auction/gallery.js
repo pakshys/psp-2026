@@ -1,4 +1,4 @@
-import { getImageItems } from '../../lib/images.js';
+import { PLACEHOLDER_IMAGE, getImageItems } from '../../lib/images.js';
 
 let galleryImages = [];
 let currentImageIndex = 0;
@@ -41,7 +41,8 @@ function updateGalleryDisplay(title = '') {
 }
 
 export function resetGalleryState(images, title) {
-  galleryImages = getImageItems(images);
+  const real = getImageItems(images);
+  galleryImages = real.length > 0 ? real : [{ id: '', url: PLACEHOLDER_IMAGE }];
   if (currentImageIndex >= galleryImages.length) {
     currentImageIndex = 0;
   }

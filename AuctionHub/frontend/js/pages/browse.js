@@ -3,7 +3,7 @@ import { bootPage } from '../core/page.js';
 import { escapeHtml } from '../lib/dom.js';
 import { formatEur } from '../lib/money.js';
 import { formatTime } from '../lib/datetime.js';
-import { getImageItems } from '../lib/images.js';
+import { PLACEHOLDER_IMAGE, getImageItems } from '../lib/images.js';
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -48,9 +48,8 @@ function renderAuctionCard(item) {
   const stateClass = 'tag-' + String(item.state || '').toLowerCase();
   const priceText = getPriceLabel(item);
   const images = getImageItems(item.images);
-  const imageHtml = images.length > 0
-    ? `<img src="${escapeHtml(images[0].url)}" alt="${escapeHtml(item.title)}" class="auction-gallery-img">`
-    : '';
+  const imageUrl = images.length > 0 ? images[0].url : PLACEHOLDER_IMAGE;
+  const imageHtml = `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(item.title)}" class="auction-gallery-img">`;
 
   return `
     <div class="tile">
